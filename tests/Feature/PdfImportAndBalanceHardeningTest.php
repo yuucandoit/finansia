@@ -170,3 +170,47 @@ test('destroy transaction supports skip_balance_adjust and clamps negative balan
 
     expect((float) $saving->fresh()->current_balance)->toBe(0.0);
 });
+
+test('pdf import excludes summary balance rows from transactions while preserving final_balance', function () {
+    $user = User::factory()->create();
+    $saving = Saving::factory()->create(['user_id' => $user->id, 'current_balance' => 100_000]);
+
+    $service = app(PdfImportService::class);
+    $rows = [
+        [
+            'date'        => '2026-11-01',
+            'description' => 'SALDO AWAL',
+            'type'        => 'Cash In',
+            'amount'      => 1_000_000,
+            'balance'     => 1_000_000,
+        ],
+        [
+            'date'        => '2026-11-05',
+            'description' => 'Transfer Masuk Gaji',
+            'type'        => 'Cash In',
+            'amount'      => 2_000_000,
+            'balance'     => 3_000_000,
+        ],
+        [
+            'date'        => '2026-11-30',
+            'description' => 'TOTAL MUTASI KREDIT',
+            'type'        => 'Cash In',
+            'amount'      => 2_000_000,
+            'balance'     => null,
+        ],
+        [
+            'date'        => '2026-11-30',
+            'description' => 'SALDO AKHIR',
+            'type'        => 'Cash In',
+            'amount'      => 3_000_000,
+            'balance'     => 3_000_000,
+        ],
+    ];
+
+    $normalized = $service->normalizeExtractedRows($rows, $user->id, $saving->id);
+
+    expect($normalized['total_items'])->toBe(1)
+        ->and($normalized['transactions'][0]['description'])->toBe('Transfer Masuk Gaji')
+        ->and((float) $normalized['total_cash_in'])->toBe(2_000_000.0)
+        ->and((float) $normalized['final_balance'])->toBe(3_000_000.0);
+});

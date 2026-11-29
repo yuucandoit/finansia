@@ -31,6 +31,9 @@ class User extends Authenticatable
         'plan_expires_at',
         'payday_day',
         'payday_weekend_adjust',
+        'ai_base_url',
+        'ai_api_key',
+        'ai_model',
     ];
 
     /**
@@ -41,6 +44,7 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'ai_api_key',
     ];
 
     /**
@@ -57,6 +61,7 @@ class User extends Authenticatable
             'plan_expires_at' => 'datetime',
             'payday_day' => 'integer',
             'payday_weekend_adjust' => 'boolean',
+            'ai_api_key' => 'encrypted',
         ];
     }
 
@@ -175,8 +180,17 @@ class User extends Authenticatable
         return max(0, $limit - $this->monthlyAiUsageCount());
     }
 
+    public function hasCustomAiConfig(): bool
+    {
+        return !empty($this->ai_base_url) && !empty($this->ai_api_key);
+    }
+
     public function canUseAi(): bool
     {
+        if ($this->hasCustomAiConfig()) {
+            return true;
+        }
+
         if (!config('saas.enforcement_enabled', false)) {
             return true;
         }

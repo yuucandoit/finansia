@@ -111,7 +111,83 @@ class JagoParser(BaseBankParser):
             progress_bar(i, total)
 
         print("\n", file=sys.stderr)
+
+        if not all_rows:
+            all_rows = self._parse_text_layout(doc)
+
         return all_rows
+
+    def _parse_text_layout(self, doc) -> list[dict]:
+        """Fallback parser dari plain text PDF Bank Jago tanpa membutuhkan pymupdf4llm."""
+        date_only_re = re.compile(r"^\d{1,2}\s+[A-Za-z]{3,}\s+\d{4}$")
+        time_only_re = re.compile(r"^\d{1,2}:\d{2}$")
+        amt_re = re.compile(r"^([+-][\d.,]+)$")
+        bal_re = re.compile(r"^[\d.,]+$")
+        skip_prefixes = (
+            "PT Bank Jago", "also a member", "www.jago.com", "Pockets Transactions History",
+            "Page ", "Showing IDR", "Latest Balance", "IDR ", "Date & Time",
+            "Source/Destination", "Transaction Details", "Notes", "Amount", "Balance",
+            "Disclaimer", "This document is", "based on search",
+        )
+
+        lines = []
+        for page in doc:
+            for ln in page.get_text("text").splitlines():
+                s = ln.strip()
+                if s:
+                    lines.append(s)
+
+        txs = []
+        i = 0
+        n = len(lines)
+        while i < n:
+            if date_only_re.match(lines[i]):
+                raw_date = lines[i]
+                j = i + 1
+                if j < n and time_only_re.match(lines[j]):
+                    raw_date = f"{raw_date} {lines[j]}"
+                    j += 1
+
+                desc_parts = []
+                amount_raw = None
+                balance_val = None
+
+                while j < n:
+                    cur = lines[j]
+                    if date_only_re.match(cur):
+                        break
+                    if any(cur.startswith(p) for p in skip_prefixes):
+                        j += 1
+                        continue
+                    m_amt = amt_re.match(cur)
+                    if m_amt:
+                        amount_raw = m_amt.group(1)
+                        if j + 1 < n and bal_re.match(lines[j + 1]) and not date_only_re.match(lines[j + 1]):
+                            balance_val = clean_amount(lines[j + 1])
+                            j += 2
+                        else:
+                            j += 1
+                        break
+                    desc_parts.append(cur)
+                    j += 1
+
+                if amount_raw:
+                    tx_type = "Cash In" if amount_raw.startswith("+") else "Cash Out"
+                    amount = clean_amount(amount_raw)
+                    if amount > 0:
+                        txs.append({
+                            "date": raw_date,
+                            "raw_date": raw_date,
+                            "description": clean_text(" - ".join(desc_parts)) or "Transaksi Bank Jago",
+                            "type": tx_type,
+                            "amount": amount,
+                            "balance": balance_val,
+                        })
+                i = j
+            else:
+                i += 1
+
+        return txs
 
     def _normalize_row(self, item: dict) -> dict:
         raw_date = item.get("Date & Time") or item.get("Date") or ""

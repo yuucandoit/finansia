@@ -23,7 +23,7 @@ class TransactionController extends Controller
     public function index(Request $request)
     {
         $userId = auth()->id();
-        $query = Transaction::with(['category', 'savingAccount', 'items.category', 'items.budgetItem'])->where('user_id', $userId);
+        $query = Transaction::with(['category', 'savingAccount', 'budgetItem', 'items.category', 'items.budgetItem'])->where('user_id', $userId);
 
         // Filter Search
         if ($request->has('search') && $request->search != '') {
@@ -858,7 +858,7 @@ class TransactionController extends Controller
                 $request->transactions,
                 (bool) $request->input('update_balance', false),
                 $request->filled('final_balance') ? (float) $request->final_balance : null,
-                (bool) $request->input('skip_duplicates', false)
+                (bool) $request->input('skip_duplicates', true)
             );
 
             $message = "Berhasil menyimpan {$result['count']} transaksi ke rekening {$result['saving_name']}!";

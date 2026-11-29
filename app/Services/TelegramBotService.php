@@ -11,11 +11,16 @@ use Illuminate\Support\Facades\Log;
 
 class TelegramBotService
 {
+    protected TelegramDigestService $digestService;
+
     public function __construct(
         protected SmartRuleService $smartRuleService,
         protected NotificationService $notificationService,
-        protected SpendingInsightService $spendingInsightService
-    ) {}
+        protected SpendingInsightService $spendingInsightService,
+        ?TelegramDigestService $digestService = null
+    ) {
+        $this->digestService = $digestService ?? app(TelegramDigestService::class);
+    }
 
     public function sendMessage(string $chatId, string $text): bool
     {
@@ -37,6 +42,35 @@ class TelegramBotService
             return $response->successful();
         } catch (\Throwable $e) {
             Log::error('Telegram sendMessage failed: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    public function sendDocument(string $chatId, string $filename, string $content, string $caption = ''): bool
+    {
+        $token = config('services.telegram.bot_token');
+        if (empty($token)) {
+            Log::info('Telegram sendDocument skipped (TELEGRAM_BOT_TOKEN not configured)', [
+                'chat_id'  => $chatId,
+                'filename' => $filename,
+            ]);
+            return false;
+        }
+
+        try {
+            $payload = ['chat_id' => $chatId];
+            if ($caption !== '') {
+                $payload['caption'] = $caption;
+                $payload['parse_mode'] = 'Markdown';
+            }
+
+            $response = Http::timeout(20)
+                ->attach('document', $content, $filename)
+                ->post("https://api.telegram.org/bot{$token}/sendDocument", $payload);
+
+            return $response->successful();
+        } catch (\Throwable $e) {
+            Log::error('Telegram sendDocument failed: ' . $e->getMessage());
             return false;
         }
     }
@@ -69,6 +103,9 @@ class TelegramBotService
                 . "• `/saldo` — Cek total & rincian saldo rekening\n"
                 . "• `/ringkasan` — Cek arus kas & batas belanja harian\n"
                 . "• `/notifikasi` — Cek tagihan rutin, hutang & anggaran\n"
+                . "• `/export` — Export E-Statement CSV bulan ini (atau `/export 11 2026`)\n"
+                . "• `/anggaran` — Setup anggaran bulan berikutnya (`/anggaran salin` atau `/anggaran makan 1.5jt`)\n"
+                . "• `/analisa` — Analisa & financial advice berbasis data (+ disclaimer)\n"
                 . "• *Catat cepat*: cukup ketik misal `Kopi 28rb BCA` atau `Gaji masuk 5jt Mandiri`";
 
             $this->sendMessage($chatId, $reply);
@@ -158,6 +195,84 @@ class TelegramBotService
 
             $this->sendMessage($chatId, $reply);
             return ['handled' => true, 'action' => 'notifications', 'reply' => $reply];
+        }
+
+        // 5b. Command /export atau /estatement (atau permintaan export e-statement via teks)
+        if (
+            preg_match('/^\/(export|estatement)\b(?:\s+(\d{1,2})[\/\-\s]+(\d{4})|\s+(\d{4})[\/\-](\d{1,2}))?/i', $text, $em)
+            || preg_match('/\b(export|kirim|minta|unduh|download)\s+(?:e-?statement|mutasi|laporan|csv)\b/i', $text)
+        ) {
+            $month = null;
+            $year = null;
+            if (!empty($em[2]) && !empty($em[3])) {
+                $month = (int) $em[2];
+                $year = (int) $em[3];
+            } elseif (!empty($em[4]) && !empty($em[5])) {
+                $year = (int) $em[4];
+                $month = (int) $em[5];
+            }
+
+            $export = $this->digestService->buildEStatementCsv($user, $month, $year);
+            if ($export['count'] === 0) {
+                $reply = "📄 Belum ada transaksi tercatat untuk periode *{$export['period_label']}*.";
+                $this->sendMessage($chatId, $reply);
+                return ['handled' => true, 'action' => 'export_empty', 'reply' => $reply];
+            }
+
+            $caption = "📄 *E-Statement Finansia — {$export['period_label']}*\n"
+                . "• Total Transaksi: {$export['count']}\n"
+                . "• Pemasukan: Rp " . number_format($export['total_in'], 0, ',', '.') . "\n"
+                . "• Pengeluaran: Rp " . number_format($export['total_out'], 0, ',', '.');
+
+            $this->sendDocument($chatId, $export['filename'], $export['csv'], $caption);
+            return [
+                'handled'  => true,
+                'action'   => 'export_estatement',
+                'filename' => $export['filename'],
+                'count'    => $export['count'],
+                'reply'    => $caption,
+            ];
+        }
+
+        // 5c. Command /anggaran (setup anggaran bulan berikutnya)
+        if (preg_match('/^\/anggaran(?:\s+(.*))?$/is', $text, $am)) {
+            $arg = trim((string) ($am[1] ?? ''));
+            if ($arg === '') {
+                $nextLabel = now()->copy()->addMonthNoOverflow()->translatedFormat('F Y');
+                $reply = "🧾 *Setup Anggaran {$nextLabel}*\n\n"
+                    . "Pilih salah satu cara:\n"
+                    . "• Ketik `/anggaran salin` untuk menyalin seluruh pos anggaran bulan ini ke *{$nextLabel}*\n"
+                    . "• Ketik langsung daftar posnya, contoh:\n"
+                    . "  `/anggaran makan 1.5jt, listrik 300rb, transport 500rb`";
+                $this->sendMessage($chatId, $reply);
+                return ['handled' => true, 'action' => 'budget_help', 'reply' => $reply];
+            }
+
+            $res = $this->digestService->setupNextMonthBudget($user, $arg);
+            $this->sendMessage($chatId, $res['message']);
+            return [
+                'handled' => true,
+                'action'  => $res['ok'] ? 'budget_setup' : 'budget_setup_failed',
+                'mode'    => $res['mode'],
+                'reply'   => $res['message'],
+            ];
+        }
+
+        // 5d. Command /analisa atau /advice (atau pertanyaan analisa keuangan bebas)
+        $isAdviceCmd = preg_match('/^\/(analisa|analisis|advice|saran)(?:\s+(.*))?$/is', $text, $advm);
+        $isFreeAdviceQuery = !$isAdviceCmd
+            && !$this->parseQuickMessage($text)
+            && preg_match('/\b(analisa|analisis|advice|saran|evaluasi|kondisi\s+keuangan\w*|gimana\s+keuangan\w*|boros|hemat|nabung|tabungan|budget|anggaran|saldo|digest)\b/i', $text);
+
+        if ($isAdviceCmd || $isFreeAdviceQuery) {
+            $question = $isAdviceCmd ? trim((string) ($advm[2] ?? '')) : $text;
+            $reply = $this->digestService->generateFinancialAdvice($user, $question);
+            $this->sendMessage($chatId, $reply);
+            return [
+                'handled' => true,
+                'action'  => 'financial_advice',
+                'reply'   => $reply,
+            ];
         }
 
         // 6. Quick-Record Transaksi dari pesan bebas
@@ -315,5 +430,19 @@ class TelegramBotService
         $lines[] = "\nKetik `/ringkasan` untuk cek batas aman belanja hari ini.";
 
         return $this->sendMessage($user->telegram_chat_id, implode("\n", $lines));
+    }
+
+    /**
+     * Kirim Daily Digest Akhir Bulan ke user yang menautkan Telegram.
+     */
+    public function sendMonthEndDigestForUser(User $user, bool $withAiAdvice = true): bool
+    {
+        if (empty($user->telegram_chat_id) || !$user->telegram_notifications_enabled) {
+            return false;
+        }
+
+        $message = $this->digestService->buildMonthEndDigestMessage($user, $withAiAdvice);
+
+        return $this->sendMessage($user->telegram_chat_id, $message);
     }
 }

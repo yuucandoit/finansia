@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -11,6 +12,7 @@ class OpenRouterService
     protected ?string $apiKey;
     protected string $primaryModel;
     protected string $fallbackModel;
+    protected ?User $customUser = null;
 
     public function __construct()
     {
@@ -19,19 +21,32 @@ class OpenRouterService
         $this->fallbackModel = config('services.openrouter.fallback_model', env('OPENROUTER_FALLBACK_MODEL', 'openrouter/free'));
     }
 
+    public function forUser(?User $user): self
+    {
+        $this->customUser = $user;
+
+        return $this;
+    }
+
+    protected function hasAiCredentials(): bool
+    {
+        return !empty($this->apiKey) || ($this->customUser?->hasCustomAiConfig() ?? false);
+    }
+
     /**
      * Menganalisis pesan pengguna untuk mengekstrak intent dan data (transaksi atau anggaran, single maupun multiple).
      */
-    public function parseMessage(string $userMessage, array $userAccounts = [], array $userCategories = []): array
+    public function parseMessage(string $userMessage, array $userAccounts = [], array $userCategories = [], array $userBudgetItems = []): array
     {
         $accountsList = implode(', ', $userAccounts) ?: 'Tunai, Rekening Utama';
         $categoriesList = implode(', ', $userCategories) ?: 'Makanan & Minuman, Transportasi, Belanja, Tagihan, Lain-lain';
+        $budgetItemsList = implode(', ', $userBudgetItems) ?: 'Belum ada pos anggaran aktif';
         $currentDate = now()->format('Y-m-d');
         $currentMonth = (int) now()->month;
         $currentYear = (int) now()->year;
 
         $systemPrompt = <<<PROMPT
- Anda adalah asisten keuangan pribadi cerdas untuk aplikasi Finansia.
+Anda adalah asisten keuangan pribadi cerdas untuk aplikasi Finansia.
 Tugas Anda mengidentifikasi maksud (intent) pengguna dan mengekstrak informasi keuangan.
 Pengguna dapat mencatat SATU atau BEBERAPA (MULTIPLE) transaksi cashflow maupun anggaran bulanan per kebutuhan sekaligus dalam satu pesan!
 
@@ -40,6 +55,7 @@ Konteks pengguna:
 - Bulan/Tahun saat ini: {$currentMonth}/{$currentYear}
 - Daftar Rekening/Dompet yang tersedia: [{$accountsList}]
 - Daftar Kategori/Kebutuhan yang tersedia: [{$categoriesList}]
+- Daftar Pos Anggaran Aktif bulan ini: [{$budgetItemsList}]
 
 Aturan Wajib:
 1. Kembalikan HANYA format JSON valid tanpa tanda markdown (tanpa ```json ... ```), tanpa teks pengantar.
@@ -54,6 +70,7 @@ Aturan Wajib:
         "amount": integer_nominal,
         "account_name": "string (sesuaikan paling mirip dari daftar rekening)",
         "category": "string (sesuaikan paling mirip dari daftar kategori)",
+        "budget_name": "string|null (WAJIB diisi nama pos anggaran jika user menyebut transaksi ini masuk/memotong anggaran, misalnya 'Makan', 'Listrik'. WAJIB null jika transaksi biasa tanpa menyebut anggaran!)",
         "description": "string (deskripsi ringkas transaksi, contoh: 'Beli Kopi', 'Makan Ramen', 'Bensin')",
         "date": "YYYY-MM-DD"
       }
@@ -70,20 +87,21 @@ Aturan Wajib:
   "reply": "string (pesan balasan singkat dan ramah)"
 }
 
-3. Skema Intent:
-- "RECORD_TRANSACTION": Jika user ingin mencatat 1 atau lebih transaksi cashflow (contoh: "makan ramen 45rb", "beli kopi 25k dan bensin 30k pake bca", "gaji masuk 5jt"). Isi "data.items" dengan array transaksi.
-- "RECORD_BUDGET": Jika user ingin menetapkan/mengatur/mencatat 1 atau lebih batas anggaran bulanan per kebutuhan (contoh: "atur anggaran makan 1.5jt", "catat budget kontrakan 1.5jt, listrik 300rb, dan sedekah mamah 500rb", "anggaran skincare 300rb"). Berikan "name" sebagai nama pos kebutuhan spesifik (misal: "Kontrakan", "Listrik", "Sedekah Mamah") dan "category" sebagai kategori master standar keuangan (misal: Tempat Tinggal, Utilitas & Tagihan, Keluarga & Sedekah, Belanja, Makanan & Minuman). Isi "data.items" dengan array objek anggaran.
-- "RECORD_FUTURE_PLAN": Jika user meminta dibuatkan rencana masa depan / proyek tabungan / daftar item beserta estimasi biaya & jadwal (contoh: "buatkan rencana rakit PC budget 15jt", "buat future plan nikah 100jt 6 bulan lagi", "rencana liburan ke Bali 8jt bulan depan"). Set "data": null (akan diproses oleh generator rencana).
+3. Pembedaan Tegas 3 Jenis Pencatatan (JANGAN TERTUKAR):
+- "RECORD_BUDGET" (Penetapan Batas Anggaran): HANYA jika user ingin MEMBUAT / MENGATUR / MENETAPKAN batas anggaran bulanan (belum ada transaksi uang keluar/masuk saat ini). Kata kunci: "atur anggaran", "buat budget", "bikin anggaran", "set batas", "alokasi anggaran". Contoh: "atur anggaran makan 1.5jt", "buat budget kontrakan 1.5jt dan listrik 300rb".
+- "RECORD_TRANSACTION" dengan "budget_name" terisi (Transaksi Terkait Anggaran): Jika user SUDAH melakukan transaksi (beli/bayar/jajan/belanja/makan/transfer) DAN menyebut transaksi ini masuk ke / memotong anggaran tertentu. Contoh: "beli makan siang 50rb masuk anggaran makan", "bayar listrik 300rb dari budget listrik", "jajan kopi 25rb pake pos jajan". Intent HARUS "RECORD_TRANSACTION" dan isi "budget_name" sesuai pos anggaran (cocokkan dengan Daftar Pos Anggaran Aktif jika ada).
+- "RECORD_TRANSACTION" dengan "budget_name": null (Pure Transaksi Biasa): Jika user mencatat transaksi biasa TANPA menyebut anggaran/budget sama sekali. Contoh: "makan ramen 45rb", "beli kopi 25k dan bensin 30k pake bca", "gaji masuk 5jt". Intent "RECORD_TRANSACTION" dan "budget_name": null.
+- "RECORD_FUTURE_PLAN": Jika user meminta dibuatkan rencana masa depan / proyek tabungan / daftar item beserta estimasi biaya & jadwal (contoh: "buatkan rencana rakit PC budget 15jt", "buat future plan nikah 100jt 6 bulan lagi"). Set "data": null.
 - "FINANCIAL_QUERY": Jika user bertanya angka spesifik tentang saldo, pengeluaran, sisa kas, perbandingan kategori, ATAU status anggaran bulanan (contoh: "bulan ini jajan makan udah habis berapa?", "sisa saldo berapa?"). Set "data": null.
-- "FINANCIAL_ADVISOR": Jika user meminta saran, konsultasi, evaluasi kesehatan finansial, strategi menabung, cara hemat, analisis keborosan, strategi pelunasan hutang/piutang, atau kelayakan target Future Plan (contoh: "cek kondisi keuanganku bulan ini", "aku boros di mana ya?", "gimana strategi lunasin hutang?", "apakah target nikahku realistis?"). Set "data": null.
-- "GENERAL_CHAT": Jika sekadar menyapa atau ngobrol umum di luar pencatatan maupun konsultasi keuangan (contoh: "halo", "apa kabar", "siapa kamu"). Set "data": null.
+- "FINANCIAL_ADVISOR": Jika user meminta saran, konsultasi, evaluasi kesehatan finansial, strategi menabung, cara hemat, analisis keborosan, strategi pelunasan hutang/piutang, atau kelayakan target Future Plan. Set "data": null.
+- "GENERAL_CHAT": Jika sekadar menyapa atau ngobrol umum di luar pencatatan maupun konsultasi keuangan. Set "data": null.
 PROMPT;
 
-        if (!empty($this->apiKey)) {
+        if ($this->hasAiCredentials()) {
             // Coba model primer
             $response = $this->callApi($this->primaryModel, $systemPrompt, $userMessage);
 
-            if (!$response || isset($response['error'])) {
+            if ((!$response || isset($response['error'])) && !($this->customUser?->hasCustomAiConfig())) {
                 Log::warning('OpenRouter primary model failed, switching to fallback model.');
                 $response = $this->callApi($this->fallbackModel, $systemPrompt, $userMessage);
             }
@@ -134,11 +152,11 @@ PROMPT;
      * Financial Advisor AI: Berbincang multi-turn dengan pengguna, menganalisis kondisi keuangan riil,
      * memberikan evaluasi kesehatan finansial, strategi hemat, hutang, dan rencana masa depan.
      */
-    public function adviseUser(string $userMessage, array $financialSnapshot, array $history = []): string
+    public function buildAdvisorSystemPrompt(array $financialSnapshot): string
     {
         $snapshotJson = json_encode($financialSnapshot, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
 
-        $systemPrompt = <<<PROMPT
+        return <<<PROMPT
 Anda adalah **Finansia Advisor**, penasihat keuangan pribadi profesional, hangat, dan suportif di aplikasi Finansia.
 Tugas Anda adalah berbincang secara interaktif dengan pengguna, menjawab pertanyaan keuangan, serta memberikan saran dan strategi finansial yang praktis berdasarkan data riil pengguna berikut ini:
 
@@ -156,11 +174,16 @@ Pedoman Finansia Advisor:
    - Jika ada hutang aktif atau Future Plan, bantu susun prioritas alokasi dana bulanan secara realistis.
 5. Gunakan bahasa Indonesia yang santai namun profesional, empatik, dan mengajak berdiskusi (boleh akhiri dengan 1 pertanyaan lanjutan singkat bila relevan).
 PROMPT;
+    }
 
-        if (!empty($this->apiKey)) {
+    public function adviseUser(string $userMessage, array $financialSnapshot, array $history = []): string
+    {
+        $systemPrompt = $this->buildAdvisorSystemPrompt($financialSnapshot);
+
+        if ($this->hasAiCredentials()) {
             $response = $this->callApi($this->primaryModel, $systemPrompt, $userMessage, $history, 0.4);
 
-            if (!$response || isset($response['error'])) {
+            if ((!$response || isset($response['error'])) && !($this->customUser?->hasCustomAiConfig())) {
                 $response = $this->callApi($this->fallbackModel, $systemPrompt, $userMessage, $history, 0.4);
             }
 
@@ -190,7 +213,7 @@ Format output JSON yang WAJIB dihasilkan:
   {
     "date": "YYYY-MM-DD",
     "raw_date": "Tanggal asli di dokumen (cth: 25 Sep 2026)",
-    "description": "Keterangan transaksi ringkas dan jelas (bersihkan nomor referensi panjang)",
+    "description": "Keterangan transaksi ringkas dan jelas. PENTING untuk QRIS / Transfer / VA: WAJIB pertahankan nama merchant/penerima dan/atau 4-6 digit terakhir kode referensi/RRN (contoh: 'QRIS Kopi Kenangan #4821', 'Transfer ke Budi #9103'), JANGAN dipangkas menjadi hanya 'QRIS' atau 'Transfer' saja! Untuk biaya admin/bunga/pajak biarkan ringkas (contoh: 'Biaya Admin BI-FAST').",
     "type": "Cash In" | "Cash Out",
     "amount": nominal_angka_positif (integer atau float tanpa pemisah ribuan, contoh: 50000 atau 11758422),
     "balance": saldo_setelah_transaksi (float atau null jika tidak ada)
@@ -207,8 +230,8 @@ Aturan Wajib:
 5. Balas HANYA dengan JSON array valid (dimulai dengan [ dan diakhiri dengan ]), TANPA backtick markdown (tanpa ```json), tanpa kalimat pengantar/penutup apapun.
 PROMPT;
 
-        if (empty($this->apiKey)) {
-            Log::warning('OpenRouter API key is empty, cannot parse bank statement with AI.');
+        if (!$this->hasAiCredentials()) {
+            Log::warning('OpenRouter API key and custom AI config are empty, cannot parse bank statement with AI.');
             return [];
         }
 
@@ -219,7 +242,7 @@ PROMPT;
         ]);
 
         $response = $this->callApi($this->primaryModel, $systemPrompt, $truncatedText);
-        if (!$response || isset($response['error'])) {
+        if ((!$response || isset($response['error'])) && !($this->customUser?->hasCustomAiConfig())) {
             Log::warning('AI bank statement primary model failed, switching to fallback.');
             $response = $this->callApi($this->fallbackModel, $systemPrompt, $truncatedText);
         }
@@ -271,6 +294,23 @@ PROMPT;
             }
 
             $messages[] = ['role' => 'user', 'content' => $userMessage];
+
+            if ($this->customUser?->hasCustomAiConfig()) {
+                $content = app(CustomAiClientService::class)->chatCompletion($this->customUser, $messages, $temperature);
+                if ($content !== null && $content !== '') {
+                    return [
+                        'choices' => [
+                            ['message' => ['content' => $content]],
+                        ],
+                    ];
+                }
+
+                return null;
+            }
+
+            if (empty($this->apiKey)) {
+                return null;
+            }
 
             $res = Http::withHeaders([
                 'Authorization' => 'Bearer ' . $this->apiKey,
@@ -330,9 +370,9 @@ Aturan Wajib:
 2. Pastikan `end_date` selalu >= `start_date`, dan total (`quantity * unit_price`) seluruh item mendekati atau sesuai budget yang disebut pengguna (jika ada).
 PROMPT;
 
-        if (!empty($this->apiKey)) {
+        if ($this->hasAiCredentials()) {
             $response = $this->callApi($this->primaryModel, $systemPrompt, $userMessage, [], 0.3);
-            if (!$response || isset($response['error'])) {
+            if ((!$response || isset($response['error'])) && !($this->customUser?->hasCustomAiConfig())) {
                 $response = $this->callApi($this->fallbackModel, $systemPrompt, $userMessage, [], 0.3);
             }
 
@@ -620,8 +660,14 @@ PROMPT;
             ];
         }
 
-        // 3. Deteksi Penetapan Anggaran (RECORD_BUDGET)
-        $isBudgetIntent = preg_match('/\b(?:anggaran|budget|plafon|batas(?:\s+pengeluaran)?|alokasi|pos\s+pengeluaran|rencana\s+pengeluaran)\b/i', $lowerMsg);
+        // 3. Deteksi Penetapan Anggaran (RECORD_BUDGET) vs Transaksi Terkait Anggaran
+        $hasBudgetKeyword = preg_match('/\b(?:anggaran|budget|plafon|batas(?:\s+pengeluaran)?|alokasi|pos\s+pengeluaran|rencana\s+pengeluaran)\b/i', $lowerMsg);
+        $hasBudgetSettingVerb = preg_match('/\b(?:atur|buat(?:kan)?|bikin|set|tetapkan|pasang|alokasikan|catat|susun|rencana(?:kan)?)\s+(?:ulang\s+)?(?:anggaran|budget|plafon|batas|pos)\b/i', $lowerMsg)
+            || preg_match('/^\s*(?:anggaran|budget)\b/i', $lowerMsg);
+        $hasTxLinkingToBudget = preg_match('/\b(?:masuk(?:\s+ke)?|ke|dari|pakai|pake|potong|terkait|untuk)\s+(?:pos\s+)?(?:anggaran|budget)\b/i', $lowerMsg)
+            || (preg_match('/\b(?:beli|bayar|jajan|ngopi|isi|top\s*up|transfer|kirim|tarik)\b/i', $lowerMsg) && !$hasBudgetSettingVerb);
+
+        $isBudgetIntent = $hasBudgetKeyword && ($hasBudgetSettingVerb || !$hasTxLinkingToBudget);
 
         if ($isBudgetIntent) {
             $budgetItems = $this->extractMultipleBudgets($message, $userCategories);
@@ -851,11 +897,19 @@ PROMPT;
                     $date = now()->subDay()->format('Y-m-d');
                 }
 
+                $budgetName = null;
+                if (preg_match('/\b(?:masuk(?:\s+ke)?|ke|dari|pakai|pake|potong|terkait|untuk)\s+(?:pos\s+)?(?:anggaran|budget)\s+([a-z0-9\s\-&]+?)(?=$|,|\.|;|\bdan\b|\bpakai\b|\bpake\b|\bvia\b)/i', $clause, $bm)) {
+                    $budgetName = trim($bm[1]);
+                } elseif (preg_match('/\b(?:masuk(?:\s+ke)?|ke|dari|pakai|pake|potong|terkait|untuk)\s+(?:pos\s+)?(?:anggaran|budget)\s+([a-z0-9\s\-&]+?)(?=$|,|\.|;|\bdan\b|\bpakai\b|\bpake\b|\bvia\b)/i', $message, $bm)) {
+                    $budgetName = trim($bm[1]);
+                }
+
                 $items[] = [
                     'type'         => $type,
                     'amount'       => $amount,
                     'account_name' => $account,
                     'category'     => $category,
+                    'budget_name'  => $budgetName,
                     'description'  => $desc,
                     'date'         => $date,
                 ];
@@ -876,11 +930,19 @@ PROMPT;
                     $date = now()->subDay()->format('Y-m-d');
                 }
 
+                $budgetName = null;
+                if (preg_match('/\b(?:masuk(?:\s+ke)?|ke|dari|pakai|pake|potong|terkait|untuk)\s+(?:pos\s+)?(?:anggaran|budget)\s+([a-z0-9\s\-&]+?)(?=$|,|\.|;|\bdan\b|\bpakai\b|\bpake\b|\bvia\b)/i', $clause, $bm)) {
+                    $budgetName = trim($bm[1]);
+                } elseif (preg_match('/\b(?:masuk(?:\s+ke)?|ke|dari|pakai|pake|potong|terkait|untuk)\s+(?:pos\s+)?(?:anggaran|budget)\s+([a-z0-9\s\-&]+?)(?=$|,|\.|;|\bdan\b|\bpakai\b|\bpake\b|\bvia\b)/i', $message, $bm)) {
+                    $budgetName = trim($bm[1]);
+                }
+
                 $items[] = [
                     'type'         => $type,
                     'amount'       => $amount,
                     'account_name' => $account,
                     'category'     => $category,
+                    'budget_name'  => $budgetName,
                     'description'  => $desc,
                     'date'         => $date,
                 ];
@@ -942,9 +1004,11 @@ PROMPT;
     protected function detectTypeFromString(string $str): string
     {
         $lower = strtolower($str);
+        // Abaikan frasa "masuk anggaran" / "masuk ke budget" agar tidak dianggap pemasukan (cash_in)
+        $cleaned = preg_replace('/\bmasuk(?:\s+ke)?\s+(?:pos\s+)?(?:anggaran|budget)\b/i', '', $lower);
         $cashInKeywords = ['gaji', 'terima', 'dapat', 'masuk', 'pemasukan', 'bonus', 'transferan', 'cair', 'income', 'hasil'];
         foreach ($cashInKeywords as $kw) {
-            if (str_contains($lower, $kw)) {
+            if (preg_match('/\b' . preg_quote($kw, '/') . '\b/i', $cleaned)) {
                 return 'cash_in';
             }
         }

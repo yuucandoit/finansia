@@ -9,12 +9,12 @@
     }
     #ai-chat-messages::-webkit-scrollbar-thumb,
     #ai-chatbot-window .overflow-y-auto::-webkit-scrollbar-thumb {
-        background-color: #cbd5e1;
+        background-color: rgba(148, 163, 184, 0.45);
         border-radius: 9999px;
     }
-    #ai-chat-messages::-webkit-scrollbar-thumb:hover,
-    #ai-chatbot-window .overflow-y-auto::-webkit-scrollbar-thumb:hover {
-        background-color: #94a3b8;
+    html.dark #ai-chatbot-input {
+        background-color: transparent !important;
+        border-color: transparent !important;
     }
 </style>
 
@@ -22,69 +22,62 @@
 
     <!-- Chat Window Card -->
     <div id="ai-chatbot-window" 
-         class="hidden w-[calc(100vw-24px)] sm:w-[440px] max-w-[92vw] max-h-[85vh] sm:max-h-[680px] bg-white rounded-3xl shadow-2xl border border-gray-200/90 overflow-hidden flex flex-col transition-all duration-300 transform origin-bottom-right">
+         class="hidden w-[calc(100vw-24px)] sm:w-[440px] max-w-[92vw] max-h-[85vh] sm:max-h-[680px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700/80 overflow-hidden flex flex-col transition-all duration-300 transform origin-bottom-right">
         
         <!-- Chat Header -->
-        <div class="bg-gradient-to-r from-[#162844] via-[#234066] to-indigo-700 px-4 sm:px-5 py-3.5 flex items-center justify-between text-white select-none shadow-md">
-            <div class="flex items-center gap-3">
+        <div class="bg-slate-900 dark:bg-slate-950 px-4 py-3 flex items-center justify-between text-white select-none border-b border-white/10">
+            <div class="flex items-center gap-2.5 min-w-0">
                 <!-- Bot Avatar Icon -->
-                <div class="relative w-10 h-10 rounded-2xl bg-white/15 backdrop-blur-md flex items-center justify-center shadow-inner flex-shrink-0 border border-white/25">
-                    <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor">
-                        <circle cx="12" cy="4" r="1.5" />
-                        <path d="M12 5.5v1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-                        <rect x="5" y="7" width="14" height="11" rx="4" />
-                        <circle cx="9" cy="12" r="1.8" fill="white" />
-                        <circle cx="15" cy="12" r="1.8" fill="white" />
-                        <circle cx="9" cy="12" r="0.8" fill="#234066" />
-                        <circle cx="15" cy="12" r="0.8" fill="#234066" />
-                        <path d="M10 15h4" stroke="white" stroke-width="1.5" stroke-linecap="round" />
+                <div class="relative w-9 h-9 rounded-xl bg-indigo-600/90 flex items-center justify-center flex-shrink-0 ring-1 ring-white/15">
+                    <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z" />
                     </svg>
-                    <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-400 border-2 border-[#234066] rounded-full"></span>
+                    <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 border-2 border-slate-900 rounded-full"></span>
                 </div>
-                <div>
+                <div class="min-w-0">
                     <div class="flex items-center gap-1.5">
-                        <h3 class="font-bold text-sm sm:text-base tracking-tight text-white leading-tight">Finansia Advisor</h3>
-                        <span class="px-1.5 py-0.5 rounded-md bg-white/15 text-[9px] font-bold uppercase tracking-wider text-blue-100">AI</span>
+                        <h3 class="font-bold text-sm tracking-tight text-white leading-tight truncate">Finansia Copilot</h3>
+                        <span class="px-1.5 py-0.5 rounded bg-indigo-500/25 border border-indigo-400/30 text-[9px] font-bold uppercase tracking-wider text-indigo-200">AI</span>
                     </div>
-                    <p class="text-[11px] text-blue-100/90 flex items-center gap-1.5 mt-0.5">
-                        Online • Catat & Konsultasi Keuangan
+                    <p class="text-[11px] text-slate-400 truncate mt-0.5">
+                        Catat, OCR struk & konsultasi keuangan
                     </p>
                 </div>
             </div>
 
             <!-- Header Actions -->
-            <div class="flex items-center gap-1">
+            <div class="flex items-center gap-0.5 shrink-0">
                 <button type="button" 
                         onclick="toggleVoiceMode()" 
                         id="ai-voice-mode-btn"
-                        class="inline-flex items-center gap-1 text-white/80 hover:text-white px-2.5 py-1.5 rounded-xl hover:bg-white/15 transition-colors text-xs font-semibold"
+                        class="inline-flex items-center gap-1 text-slate-300 hover:text-white px-2 py-1.5 rounded-lg hover:bg-white/10 transition-colors text-xs font-semibold"
                         title="Mode Ngobrol Suara (Voice & Transcriptor)">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
                     </svg>
-                    <span class="hidden sm:inline">Ngobrol</span>
+                    <span class="hidden sm:inline text-[11px]">Ngobrol</span>
                 </button>
                 <button type="button" 
                         onclick="toggleAiExpand()" 
                         id="ai-expand-btn"
-                        class="inline-flex text-white/75 hover:text-white p-2 rounded-xl hover:bg-white/15 transition-colors"
-                        title="Full Screen / Perkecil Jendela">
+                        class="inline-flex text-slate-300 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors"
+                        title="Perluas / Perkecil Panel">
                     <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
                     </svg>
                 </button>
                 <button type="button" 
                         onclick="resetAiChat()" 
-                        class="text-white/75 hover:text-white p-2 rounded-xl hover:bg-white/15 transition-colors"
-                        title="Mulai percakapan baru / Reset">
+                        class="text-slate-300 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors"
+                        title="Percakapan baru / Reset">
                     <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
                     </svg>
                 </button>
                 <button type="button" 
                         onclick="toggleAiChatbot()" 
-                        class="text-white/80 hover:text-white p-2 rounded-xl hover:bg-white/15 transition-colors"
-                        title="Tutup / Minimize">
+                        class="text-slate-300 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors"
+                        title="Tutup">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
                     </svg>
@@ -93,79 +86,78 @@
         </div>
 
         <!-- Quick Mode Bar -->
-        <div class="px-3.5 py-2 bg-white border-b border-gray-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+        <div class="px-3.5 py-2 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
             <button type="button" onclick="quickFillInput('Cek kesehatan keuangan saya bulan ini dan kasih saran hematnya')"
-                    class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/70 whitespace-nowrap transition">
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/60 border border-slate-200/80 dark:border-slate-700 whitespace-nowrap transition">
                 🩺 Cek Kesehatan
             </button>
             <button type="button" onclick="quickFillInput('Saya boros di mana bulan ini dan gimana strategi hematnya?')"
-                    class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200/70 whitespace-nowrap transition">
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/60 border border-slate-200/80 dark:border-slate-700 whitespace-nowrap transition">
                 💡 Analisis Boros
             </button>
             <button type="button" onclick="quickFillInput('Beli kopi 25rb pake BCA')"
-                    class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200/70 whitespace-nowrap transition">
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/60 border border-slate-200/80 dark:border-slate-700 whitespace-nowrap transition">
                 💸 Catat Cepat
             </button>
             <button type="button" onclick="quickFillInput('Atur anggaran makan 1.5jt bulan ini')"
-                    class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200/70 whitespace-nowrap transition">
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/60 border border-slate-200/80 dark:border-slate-700 whitespace-nowrap transition">
                 🎯 Atur Budget
             </button>
             <button type="button" onclick="quickFillInput('Buatkan rencana rakit PC budget 15jt selama 3 bulan')"
-                    class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200/70 whitespace-nowrap transition">
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/60 border border-slate-200/80 dark:border-slate-700 whitespace-nowrap transition">
                 🗓️ Buat Rencana AI
             </button>
         </div>
 
         <!-- Chat Messages Container -->
-        <div id="ai-chat-messages" class="p-3.5 sm:p-4 space-y-3 sm:space-y-3.5 bg-slate-50/70 flex-1 max-h-[54vh] sm:max-h-[470px] min-h-[300px] overflow-y-auto scroll-smooth">
+        <div id="ai-chat-messages" class="p-4 space-y-3.5 bg-slate-50/80 dark:bg-slate-950/70 flex-1 max-h-[54vh] sm:max-h-[470px] min-h-[300px] overflow-y-auto scroll-smooth">
             
             <!-- Greeting Message -->
             <div class="flex justify-start gap-2.5 items-start">
-                <div class="w-7 h-7 rounded-xl bg-gradient-to-tr from-[#1b3252] to-[#2e5283] text-white flex items-center justify-center flex-shrink-0 text-xs shadow-xs mt-0.5">
-                    <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor">
-                        <circle cx="12" cy="4" r="1.5" />
-                        <rect x="5" y="7" width="14" height="11" rx="4" />
+                <div class="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center flex-shrink-0 shadow-xs mt-0.5">
+                    <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
                     </svg>
                 </div>
-                <div class="bg-white text-gray-800 text-sm px-4 py-3 rounded-2xl rounded-tl-xs max-w-[88%] leading-relaxed border border-gray-200/70 shadow-xs space-y-1">
-                    <p class="font-bold text-gray-900">Halo! Ada yang ingin dicatat hari ini? 😊</p>
-                    <p class="text-xs text-gray-500 leading-relaxed">
-                        Anda bisa catat transaksi harian atau atur anggaran bulanan secara santai (bisa beberapa sekaligus).
+                <div class="bg-white dark:bg-slate-800/90 text-slate-800 dark:text-slate-100 text-sm px-4 py-3 rounded-2xl rounded-tl-xs max-w-[88%] leading-relaxed border border-slate-200/80 dark:border-slate-700 shadow-2xs space-y-1">
+                    <p class="font-bold text-slate-900 dark:text-white text-[13px]">Halo! Mau catat atau cek apa hari ini?</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                        Ketik transaksi, atur pos anggaran, upload foto struk/M-Banking, atau tanya kondisi keuangan Anda.
                     </p>
                 </div>
             </div>
 
             <!-- Quick Suggestions (Hidden once conversation starts) -->
             <div id="ai-quick-suggestions" class="space-y-1.5 pt-1">
-                <p class="text-[10px] font-bold text-gray-400 uppercase tracking-wider px-1">💡 Contoh Cepat</p>
-                <div class="grid grid-cols-1 gap-1.5 text-xs text-slate-700">
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1">Contoh Cepat</p>
+                <div class="grid grid-cols-1 gap-1.5 text-xs text-slate-700 dark:text-slate-200">
                     <button type="button" 
-                            class="text-left bg-white hover:bg-blue-50/80 border border-gray-200/80 hover:border-blue-300 px-3 py-2 rounded-xl transition shadow-2xs group flex items-center justify-between" 
+                            class="text-left bg-white dark:bg-slate-800/80 hover:bg-indigo-50/70 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-500 px-3 py-2 rounded-xl transition group flex items-center justify-between gap-2" 
                             onclick="quickFillInput(this.dataset.prompt)" 
                             data-prompt="Atur anggaran bayar kos 1.5jt dan sedekah 200rb">
                         <span class="truncate">🎯 Atur anggaran bayar kos 1.5jt & sedekah 200rb</span>
-                        <span class="text-blue-600 text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-opacity">Pakai →</span>
+                        <span class="text-indigo-600 dark:text-indigo-400 text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-opacity shrink-0">Pakai →</span>
                     </button>
                     <button type="button" 
-                            class="text-left bg-white hover:bg-blue-50/80 border border-gray-200/80 hover:border-blue-300 px-3 py-2 rounded-xl transition shadow-2xs group flex items-center justify-between" 
+                            class="text-left bg-white dark:bg-slate-800/80 hover:bg-indigo-50/70 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-500 px-3 py-2 rounded-xl transition group flex items-center justify-between gap-2" 
                             onclick="quickFillInput(this.dataset.prompt)" 
                             data-prompt="Beli kopi 25k dan bensin 30k pake BCA">
                         <span class="truncate">☕ Beli kopi 25k & bensin 30k pake BCA</span>
-                        <span class="text-blue-600 text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-opacity">Pakai →</span>
+                        <span class="text-indigo-600 dark:text-indigo-400 text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-opacity shrink-0">Pakai →</span>
                     </button>
                     <button type="button" 
-                            class="text-left bg-white hover:bg-blue-50/80 border border-gray-200/80 hover:border-blue-300 px-3 py-2 rounded-xl transition shadow-2xs group flex items-center justify-between" 
+                            class="text-left bg-white dark:bg-slate-800/80 hover:bg-indigo-50/70 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-500 px-3 py-2 rounded-xl transition group flex items-center justify-between gap-2" 
                             onclick="quickFillInput(this.dataset.prompt)" 
                             data-prompt="Bulan ini jajan makan udah habis berapa?">
                         <span class="truncate">📊 Bulan ini jajan makan udah habis berapa?</span>
-                        <span class="text-blue-600 text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-opacity">Pakai →</span>
+                        <span class="text-indigo-600 dark:text-indigo-400 text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-opacity shrink-0">Pakai →</span>
                     </button>
                     <button type="button" 
-                            class="text-left bg-indigo-50/60 hover:bg-indigo-100/70 border border-indigo-200/80 hover:border-indigo-300 px-3 py-2 rounded-xl transition shadow-2xs group flex items-center justify-between" 
+                            class="text-left bg-indigo-50/70 dark:bg-indigo-950/40 hover:bg-indigo-100/70 dark:hover:bg-indigo-950/70 border border-indigo-200/80 dark:border-indigo-500/30 px-3 py-2 rounded-xl transition group flex items-center justify-between gap-2" 
                             onclick="quickFillInput(this.dataset.prompt)" 
                             data-prompt="Cek kesehatan keuangan saya bulan ini dan kasih saran hematnya">
-                        <span class="truncate font-medium text-indigo-900">🩺 Cek kesehatan keuangan & saran bulan ini</span>
-                        <span class="text-indigo-600 text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-opacity">Tanya →</span>
+                        <span class="truncate font-semibold text-indigo-900 dark:text-indigo-200">🩺 Cek kesehatan keuangan & saran bulan ini</span>
+                        <span class="text-indigo-600 dark:text-indigo-400 text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-opacity shrink-0">Tanya →</span>
                     </button>
                 </div>
             </div>
@@ -173,10 +165,10 @@
         </div>
 
         <!-- Voice Conversation & Live Transcriptor Panel (Mode Ngobrol) -->
-        <div id="ai-voice-panel" class="hidden bg-gradient-to-b from-indigo-950 to-[#162844] text-white px-4 py-4 border-b border-indigo-800/60 shrink-0">
+        <div id="ai-voice-panel" class="hidden bg-slate-900 text-white px-4 py-4 border-t border-slate-800 shrink-0">
             <div class="max-w-2xl mx-auto flex flex-col items-center text-center space-y-3">
                 <div class="w-full flex items-center justify-between text-[11px]">
-                    <span class="inline-flex items-center gap-1.5 font-bold text-indigo-200">
+                    <span class="inline-flex items-center gap-1.5 font-bold text-indigo-300">
                         <span id="ai-voice-status-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
                         <span id="ai-voice-status-text">Mode Ngobrol Aktif • Siap Mendengarkan</span>
                     </span>
@@ -185,19 +177,19 @@
                                 class="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-semibold transition">
                             🔊 Suara AI: ON
                         </button>
-                        <button type="button" onclick="toggleVoiceMode()" class="text-white/70 hover:text-white text-xs font-bold px-1.5">
+                        <button type="button" onclick="toggleVoiceMode()" class="text-slate-400 hover:text-white text-xs font-bold px-1.5">
                             ✕
                         </button>
                     </div>
                 </div>
 
                 <!-- Live Transcriptor Display -->
-                <div id="ai-voice-transcript-box" class="w-full min-h-[44px] max-h-24 overflow-y-auto bg-white/10 border border-white/15 rounded-2xl px-3.5 py-2 text-xs text-blue-50 italic flex items-center justify-center">
+                <div id="ai-voice-transcript-box" class="w-full min-h-[44px] max-h-24 overflow-y-auto bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-slate-200 italic flex items-center justify-center">
                     <span id="ai-voice-transcript">Tekan & tahan tombol mikrofon di bawah untuk mulai berbicara...</span>
                 </div>
 
                 <!-- Push-to-Talk Big Button -->
-                <div class="flex items-center gap-3">
+                <div class="flex items-center gap-2.5">
                     <button type="button"
                             id="ai-ptt-hold-btn"
                             onmousedown="startPushToTalk(true)"
@@ -205,24 +197,24 @@
                             onmouseleave="stopPushToTalk(true)"
                             ontouchstart="event.preventDefault(); startPushToTalk(true);"
                             ontouchend="event.preventDefault(); stopPushToTalk(true);"
-                            class="select-none px-5 py-2.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-bold text-xs shadow-lg shadow-emerald-900/40 flex items-center gap-2 transition-all active:scale-95">
+                            class="select-none px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg flex items-center gap-2 transition-all active:scale-95">
                         <span>🎙️</span>
                         <span id="ai-ptt-label">Tekan & Tahan untuk Bicara</span>
                     </button>
 
                     <button type="button"
                             onclick="stopAiSpeech()"
-                            class="px-3 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition"
+                            class="px-3 py-2.5 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition"
                             title="Hentikan suara AI">
-                        ⏹️ Stop Suara
+                        ⏹️ Stop
                     </button>
                 </div>
             </div>
         </div>
 
         <!-- Chat Input Form -->
-        <div class="p-3 sm:p-3.5 bg-white border-t border-gray-100">
-            <form id="ai-chatbot-form" onsubmit="handleAiChatSubmit(event)" class="relative flex items-end gap-1.5 bg-gray-50 border border-gray-200 rounded-2xl p-1.5 focus-within:border-[#234066] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#234066]/10 transition-all">
+        <div class="p-3 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800">
+            <form id="ai-chatbot-form" onsubmit="handleAiChatSubmit(event)" class="relative flex items-end gap-1.5 bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-1.5 focus-within:border-indigo-500 focus-within:bg-white dark:focus-within:bg-slate-800 focus-within:ring-2 focus-within:ring-indigo-500/15 transition-all">
                 <input type="file"
                        id="ai-image-input"
                        accept="image/png,image/jpeg,image/webp"
@@ -230,9 +222,9 @@
                        onchange="handleAiImageSelect(this)">
                 <button type="button"
                         onclick="document.getElementById('ai-image-input').click()"
-                        class="w-9 h-9 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-all flex items-center justify-center flex-shrink-0"
+                        class="w-8 h-8 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-slate-700 rounded-xl transition-all flex items-center justify-center flex-shrink-0"
                         title="Upload Screenshot M-Banking / Foto Struk / Slip Gaji (OCR)">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
                         <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
                     </svg>
@@ -242,9 +234,9 @@
                 <button type="button"
                         id="ai-mic-btn"
                         onclick="togglePushToText()"
-                        class="w-9 h-9 text-gray-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all flex items-center justify-center flex-shrink-0"
+                        class="w-8 h-8 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-slate-700 rounded-xl transition-all flex items-center justify-center flex-shrink-0"
                         title="Push to Text (Dikte Suara ke Teks)">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
                     </svg>
                 </button>
@@ -252,21 +244,21 @@
                 <textarea 
                        id="ai-chatbot-input" 
                        rows="1"
-                       placeholder="Ketik pesan atau upload struk/m-banking..." 
-                       class="flex-1 bg-transparent border-0 px-1.5 py-1.5 text-sm text-gray-800 outline-none placeholder:text-gray-400 resize-none max-h-32 min-h-[38px] leading-relaxed scroll-smooth"></textarea>
+                       placeholder="Ketik pesan atau upload struk/M-Banking..." 
+                       class="flex-1 !bg-transparent !border-0 focus:ring-0 px-1.5 py-1.5 text-sm text-slate-800 dark:text-slate-100 outline-none placeholder:text-slate-400 resize-none max-h-32 min-h-[36px] leading-relaxed scroll-smooth"></textarea>
                 
                 <button type="submit" 
                         id="ai-chatbot-send-btn"
-                        class="w-9 h-9 text-white bg-[#234066] hover:bg-[#1a304e] rounded-xl transition-all flex items-center justify-center flex-shrink-0 disabled:opacity-40 shadow-xs active:scale-95"
-                        title="Kirim pesan (Ctrl+Enter)">
+                        class="w-8 h-8 text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all flex items-center justify-center flex-shrink-0 disabled:opacity-40 shadow-xs active:scale-95"
+                        title="Kirim pesan (Enter)">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5" />
                     </svg>
                 </button>
             </form>
-            <div class="flex items-center justify-between px-2 mt-1.5 text-[10px] text-gray-400 select-none">
-                <span><kbd class="px-1 py-0.5 bg-gray-100 border border-gray-200 rounded text-[9px] font-sans text-gray-500">Enter</kbd> kirim pesan</span>
-                <span><kbd class="px-1 py-0.5 bg-gray-100 border border-gray-200 rounded text-[9px] font-sans text-gray-500">Shift</kbd>+<kbd class="px-1 py-0.5 bg-gray-100 border border-gray-200 rounded text-[9px] font-sans text-gray-500">Enter</kbd> baris baru</span>
+            <div class="flex items-center justify-between px-2 mt-1.5 text-[10px] text-slate-400 select-none">
+                <span><kbd class="px-1 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-[9px] font-sans text-slate-500">Enter</kbd> kirim</span>
+                <span><kbd class="px-1 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-[9px] font-sans text-slate-500">Shift</kbd>+<kbd class="px-1 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-[9px] font-sans text-slate-500">Enter</kbd> baris baru</span>
             </div>
         </div>
 
@@ -276,21 +268,14 @@
     <button id="ai-chatbot-trigger" 
             type="button"
             onclick="toggleAiChatbot()" 
-            class="bg-gradient-to-r from-[#234066] to-indigo-600 hover:from-[#1a304e] hover:to-indigo-700 text-white p-3 sm:p-3.5 rounded-full shadow-2xl hover:shadow-indigo-900/30 hover:scale-105 active:scale-95 transition-all duration-200 flex items-center gap-2.5 group border border-white/15">
-        <div class="relative w-8 h-8 rounded-full bg-white flex items-center justify-center flex-shrink-0 shadow-xs">
-            <svg class="w-5 h-5 text-[#234066]" viewBox="0 0 24 24" fill="currentColor">
-                <circle cx="12" cy="4" r="1.5" />
-                <path d="M12 5.5v1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-                <rect x="5" y="7" width="14" height="11" rx="4" />
-                <circle cx="9" cy="12" r="1.8" fill="white" />
-                <circle cx="15" cy="12" r="1.8" fill="white" />
-                <circle cx="9" cy="12" r="0.8" fill="#234066" />
-                <circle cx="15" cy="12" r="0.8" fill="#234066" />
-                <path d="M10 15h4" stroke="white" stroke-width="1.5" stroke-linecap="round" />
+            class="bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-full shadow-xl hover:scale-105 active:scale-95 transition-all duration-200 flex items-center gap-2.5 group border border-indigo-500/40 ring-1 ring-white/10">
+        <div class="relative w-7 h-7 rounded-full bg-indigo-600 flex items-center justify-center flex-shrink-0">
+            <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
             </svg>
-            <span class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 border-2 border-white rounded-full animate-pulse"></span>
+            <span class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 border-2 border-slate-900 rounded-full animate-pulse"></span>
         </div>
-        <span class="text-sm font-bold pr-1.5 tracking-tight">Finansia AI</span>
+        <span class="text-xs sm:text-sm font-bold tracking-tight">Finansia AI</span>
     </button>
 
 </div>
@@ -481,21 +466,44 @@
             <span class="inline-block w-2 h-2 rounded-full bg-[#234066] animate-bounce"></span>
             <span class="inline-block w-2 h-2 rounded-full bg-[#234066] animate-bounce [animation-delay:0.2s]"></span>
             <span class="inline-block w-2 h-2 rounded-full bg-[#234066] animate-bounce [animation-delay:0.4s]"></span>
-            <span>Asisten AI sedang memproses...</span>
+            <span class="ai-loading-status">Asisten AI sedang memproses...</span>
         `;
         messageContainer.appendChild(loadingEl);
         messageContainer.scrollTop = messageContainer.scrollHeight;
+
+        let streamBubbleEl = null;
+        let streamContentEl = null;
+        let streamedText = '';
+
+        const ensureStreamBubble = () => {
+            document.getElementById(loadingId)?.remove();
+            if (!streamBubbleEl) {
+                streamBubbleEl = document.createElement('div');
+                streamBubbleEl.className = 'flex justify-start gap-2.5 items-start animate-fade-in';
+                streamBubbleEl.innerHTML = `
+                    <div class="w-7 h-7 rounded-xl bg-gradient-to-tr from-[#1b3252] to-[#2e5283] text-white flex items-center justify-center flex-shrink-0 text-xs shadow-xs mt-0.5">
+                        <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor">
+                            <circle cx="12" cy="4" r="1.5" />
+                            <rect x="5" y="7" width="14" height="11" rx="4" />
+                        </svg>
+                    </div>
+                    <div class="ai-stream-body bg-white text-gray-800 text-sm px-4 py-3 rounded-2xl rounded-tl-xs max-w-[85%] border border-gray-200/70 shadow-xs leading-relaxed break-words space-y-1"></div>
+                `;
+                streamContentEl = streamBubbleEl.querySelector('.ai-stream-body');
+                messageContainer.appendChild(streamBubbleEl);
+            }
+        };
 
         try {
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
             window.aiChatHistory = window.aiChatHistory || [];
             const historyPayload = window.aiChatHistory.slice(-10);
 
-            const response = await fetch('/ai-chat/parse', {
+            const response = await fetch('/ai-chat/stream', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Accept': 'application/json',
+                    'Accept': 'text/event-stream, application/json',
                     'X-CSRF-TOKEN': csrfToken || ''
                 },
                 body: JSON.stringify({
@@ -504,35 +512,100 @@
                 })
             });
 
-            document.getElementById(loadingId)?.remove();
+            if (!response.ok) {
+                document.getElementById(loadingId)?.remove();
+                const errData = await response.json().catch(() => ({}));
+                renderBotTextReply(errData.reply || errData.message || 'Maaf, terjadi kendala saat memproses permintaan. Coba ulangi kembali ya.', messageContainer);
+            } else if (!response.body) {
+                document.getElementById(loadingId)?.remove();
+                const resData = await response.json();
+                renderBotTextReply(resData.reply || 'Pesan Anda telah diterima.', messageContainer);
+            } else {
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+                let finalPayload = null;
+
+                const processSseEvent = (rawBlock) => {
+                    const lines = rawBlock.split('\n');
+                    let eventName = 'message';
+                    let dataLines = [];
+                    for (const line of lines) {
+                        if (line.startsWith('event:')) {
+                            eventName = line.slice(6).trim();
+                        } else if (line.startsWith('data:')) {
+                            dataLines.push(line.slice(5).trim());
+                        }
+                    }
+                    if (!dataLines.length) return;
+                    let payload = {};
+                    try {
+                        payload = JSON.parse(dataLines.join('\n'));
+                    } catch (_) {
+                        return;
+                    }
+
+                    if (eventName === 'status' && payload.message) {
+                        const statusSpan = document.querySelector(`#${loadingId} .ai-loading-status`);
+                        if (statusSpan) statusSpan.textContent = payload.message;
+                    } else if (eventName === 'delta' && payload.text) {
+                        ensureStreamBubble();
+                        streamedText += payload.text;
+                        if (streamContentEl) {
+                            streamContentEl.innerHTML = formatChatText(streamedText);
+                        }
+                        messageContainer.scrollTop = messageContainer.scrollHeight;
+                    } else if (eventName === 'done') {
+                        finalPayload = payload;
+                    } else if (eventName === 'error') {
+                        document.getElementById(loadingId)?.remove();
+                        renderBotTextReply(payload.message || 'Terjadi kendala saat memproses AI.', messageContainer);
+                    }
+                };
+
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, { stream: true });
+                    const blocks = buffer.split('\n\n');
+                    buffer = blocks.pop() || '';
+                    for (const block of blocks) {
+                        if (block.trim()) processSseEvent(block);
+                    }
+                }
+                if (buffer.trim()) processSseEvent(buffer);
+
+                document.getElementById(loadingId)?.remove();
+
+                if (finalPayload) {
+                    const finalReply = finalPayload.reply || streamedText || 'Pesan Anda telah diterima.';
+                    window.aiChatHistory.push({ role: 'user', content: userText });
+                    window.aiChatHistory.push({ role: 'assistant', content: finalReply });
+
+                    if (finalPayload.intent === 'RECORD_FUTURE_PLAN' && finalPayload.data) {
+                        streamBubbleEl?.remove();
+                        renderFuturePlanConfirmationCard(finalPayload.data, finalReply, messageContainer);
+                    } else if (finalPayload.intent === 'RECORD_BUDGET' && finalPayload.data) {
+                        streamBubbleEl?.remove();
+                        renderBudgetConfirmationCard(finalPayload.data, finalReply, messageContainer, finalPayload.is_multiple);
+                    } else if (finalPayload.intent === 'RECORD_TRANSACTION' && finalPayload.data) {
+                        streamBubbleEl?.remove();
+                        renderConfirmationCard(finalPayload.data, finalReply, messageContainer, finalPayload.is_multiple);
+                    } else if (streamBubbleEl && streamContentEl) {
+                        streamContentEl.innerHTML = formatChatText(finalReply);
+                    } else {
+                        renderBotTextReply(finalReply, messageContainer);
+                    }
+
+                    if (window.aiVoiceMode && window.aiTtsEnabled && finalReply) {
+                        speakAiText(finalReply);
+                    }
+                }
+            }
+
             input.disabled = false;
             sendBtn.disabled = false;
             input.focus();
-
-            if (response.ok) {
-                const resData = await response.json();
-                window.aiChatHistory.push({ role: 'user', content: userText });
-                if (resData.reply) {
-                    window.aiChatHistory.push({ role: 'assistant', content: resData.reply });
-                }
-
-                if (resData.intent === 'RECORD_FUTURE_PLAN' && resData.data) {
-                    renderFuturePlanConfirmationCard(resData.data, resData.reply, messageContainer);
-                } else if (resData.intent === 'RECORD_BUDGET' && resData.data) {
-                    renderBudgetConfirmationCard(resData.data, resData.reply, messageContainer, resData.is_multiple);
-                } else if (resData.intent === 'RECORD_TRANSACTION' && resData.data) {
-                    renderConfirmationCard(resData.data, resData.reply, messageContainer, resData.is_multiple);
-                } else {
-                    renderBotTextReply(resData.reply || 'Pesan Anda telah diterima.', messageContainer);
-                }
-
-                if (window.aiVoiceMode && window.aiTtsEnabled && resData.reply) {
-                    speakAiText(resData.reply);
-                }
-            } else {
-                const errData = await response.json().catch(() => ({}));
-                renderBotTextReply(errData.reply || errData.message || 'Maaf, terjadi kendala saat memproses permintaan. Coba ulangi kembali ya.', messageContainer);
-            }
         } catch (err) {
             document.getElementById(loadingId)?.remove();
             input.disabled = false;
@@ -589,6 +662,14 @@
             categoryOptions = `<option value="${singleData.category_id}" selected>${escapeHtml(singleData.category_name)}</option>`;
         }
 
+        let budgetOptions = '<option value="">-- Tanpa Pos Anggaran --</option>';
+        if (isExpense && data.available_budget_items && data.available_budget_items.length > 0) {
+            budgetOptions += data.available_budget_items.map(b => {
+                const remFmt = 'Rp ' + Number(b.remaining || 0).toLocaleString('id-ID');
+                return `<option value="${b.id}" ${b.id === singleData.budget_item_id ? 'selected' : ''}>🎯 ${escapeHtml(b.name)} (Sisa: ${remFmt})</option>`;
+            }).join('');
+        }
+
         const selectedSaving = (data.available_savings || []).find(s => s.id === singleData.savings_id);
         const currentBal = selectedSaving ? Number(selectedSaving.balance) : Number(singleData.saving_balance || 0);
         const isInsufficient = isExpense && currentBal < Number(singleData.amount);
@@ -623,6 +704,14 @@
                         ${categoryOptions}
                     </select>
                 </div>
+                ${isExpense && data.available_budget_items && data.available_budget_items.length > 0 ? `
+                <div class="flex items-center">
+                    <span class="w-24 text-gray-900 font-bold">Anggaran:</span>
+                    <select id="select-budget-${cardId}"
+                            class="flex-1 text-xs text-gray-800 font-medium bg-gray-50 border border-gray-200 rounded-lg py-1.5 px-2 outline-none focus:ring-1 focus:ring-[#234066]">
+                        ${budgetOptions}
+                    </select>
+                </div>` : ''}
                 <div class="flex items-center">
                     <span class="w-24 text-gray-900 font-bold">Tanggal:</span>
                     <span class="text-gray-800 text-xs">${escapeHtml(singleData.date_formatted || singleData.date)}</span>
@@ -705,7 +794,7 @@
                     </div>
                     <div class="flex items-center justify-between text-[11px] text-gray-500">
                         <span>💳 ${escapeHtml(item.account_name)}</span>
-                        <span>🏷️ ${escapeHtml(item.category_name)}</span>
+                        <span>🏷️ ${escapeHtml(item.category_name)}${item.budget_item_name ? ' • 🎯 ' + escapeHtml(item.budget_item_name) : ''}</span>
                     </div>
                 </div>
             `;
@@ -766,6 +855,7 @@
             items: data.items.map(it => ({
                 savings_id: it.savings_id,
                 category_id: it.category_id,
+                budget_item_id: it.budget_item_id || null,
                 type: it.type,
                 amount: it.amount,
                 description: it.description,
@@ -1011,10 +1101,12 @@
         const descInput = document.getElementById('input-desc-' + cardId);
         const savingSelect = document.getElementById('select-saving-' + cardId);
         const categorySelect = document.getElementById('select-category-' + cardId);
+        const budgetSelect = document.getElementById('select-budget-' + cardId);
 
         const description = (descInput && descInput.value.trim()) ? descInput.value.trim() : (data.description || 'Transaksi AI');
         const savingsId = savingSelect ? savingSelect.value : data.savings_id;
         const categoryId = categorySelect ? categorySelect.value : data.category_id;
+        const budgetItemId = budgetSelect ? budgetSelect.value : (data.budget_item_id || '');
 
         if (!savingsId) {
             alert('Silakan pilih rekening tabungan terlebih dahulu.');
@@ -1024,6 +1116,7 @@
         const payload = {
             savings_id: parseInt(savingsId),
             category_id: categoryId ? parseInt(categoryId) : null,
+            budget_item_id: budgetItemId ? parseInt(budgetItemId) : null,
             type: data.type,
             amount: parseFloat(data.amount),
             description: description,

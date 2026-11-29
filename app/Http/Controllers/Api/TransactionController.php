@@ -464,7 +464,7 @@ class TransactionController extends Controller
                 $request->transactions,
                 (bool) $request->input('update_balance', false),
                 $request->filled('final_balance') ? (float) $request->final_balance : null,
-                (bool) $request->input('skip_duplicates', false)
+                (bool) $request->input('skip_duplicates', true)
             );
 
             return $this->successResponse([

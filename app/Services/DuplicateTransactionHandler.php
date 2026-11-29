@@ -72,6 +72,19 @@ class DuplicateTransactionHandler
             return false;
         }
 
+        // Jika keduanya memiliki pembeda urutan (#1 vs #2) yang berbeda, pastikan tidak dianggap sama
+        if (
+            preg_match('/\(#(\d+)\)\s*$/', $norm1, $m1) &&
+            preg_match('/\(#(\d+)\)\s*$/', $norm2, $m2) &&
+            $m1[1] !== $m2[1]
+        ) {
+            return false;
+        }
+
+        // Hapus suffix (#N) jika hanya salah satu yang memilikinya (misal 'qris (#1)' vs 'pembayaran qris kopi')
+        $norm1 = trim(preg_replace('/\s*\(#\d+\)\s*$/', '', $norm1));
+        $norm2 = trim(preg_replace('/\s*\(#\d+\)\s*$/', '', $norm2));
+
         // 1. Cocok persis setelah normalisasi
         if ($norm1 === $norm2) {
             return true;
@@ -80,9 +93,15 @@ class DuplicateTransactionHandler
         $len1 = mb_strlen($norm1);
         $len2 = mb_strlen($norm2);
 
-        // 2. Salah satu string memuat string lainnya (jika panjang cukup signifikan)
-        if ($len1 >= 5 && $len2 >= 5) {
-            if (str_contains($norm1, $norm2) || str_contains($norm2, $norm1)) {
+        // 2. Salah satu string memuat string lainnya
+        // Untuk kata pendek (>= 4 karakter, misal "qris"), wajib cocok pada batas kata (\b) agar akurat.
+        if ($len1 >= 4 && $len2 >= 4) {
+            if ($len1 >= 5 && $len2 >= 5 && (str_contains($norm1, $norm2) || str_contains($norm2, $norm1))) {
+                return true;
+            }
+            $shorter = $len1 <= $len2 ? $norm1 : $norm2;
+            $longer = $len1 <= $len2 ? $norm2 : $norm1;
+            if (preg_match('/\b' . preg_quote($shorter, '/') . '\b/u', $longer)) {
                 return true;
             }
         }
@@ -281,6 +300,28 @@ class DuplicateTransactionHandler
                 }
             }
 
+            // 2b. Jika deskripsi PDF hanya label kanal generik (misal "QRIS", "Transfer", "Debit"),
+            // cocokkan dengan transaksi unclaimed di tanggal, tipe, dan nominal yang persis sama.
+            $normIncoming = trim(preg_replace('/\s*\(#\d+\)\s*$/', '', $this->normalizeDescription($description)));
+            $genericLabels = ['qris', 'qr', 'transfer', 'debit', 'edc', 'va', 'virtual account', 'bi-fast', 'bifast'];
+            $isGenericChannel = in_array($normIncoming, $genericLabels, true);
+
+            if (!$matchedTx && $isGenericChannel && $incomingDateStr) {
+                foreach ($candidates as $cand) {
+                    if (in_array($cand->id, $claimedTxIds, true)) {
+                        continue;
+                    }
+                    if ($incomingType && $cand->type !== $incomingType) {
+                        continue;
+                    }
+                    $candDateStr = $cand->transaction_date ? Carbon::parse($cand->transaction_date)->format('Y-m-d') : null;
+                    if ($candDateStr === $incomingDateStr) {
+                        $matchedTx = $cand;
+                        break;
+                    }
+                }
+            }
+
             // 3. Cek juga apakah duplikat dengan baris sebelumnya di dalam file impor yang sama
             $batchKey = ($incomingType ?? '') . '|' . $this->normalizeDescription($description) . '|' . $amtKey . '|' . ($incomingDateStr ?? '');
             $isDuplicateInBatch = isset($seenInBatch[$batchKey]);
@@ -296,13 +337,16 @@ class DuplicateTransactionHandler
                     : null;
 
                 $isExactDate = ($incomingDateStr && $candDateStr === $incomingDateStr);
+                $isExactDesc = $this->isDescriptionMatching($description, $candDateStr ? $matchedTx->description : '');
 
-                $reason = $isExactDate
+                $reason = ($isExactDate && $isExactDesc)
                     ? "Transaksi serupa sudah tercatat di rekening ini pada tanggal yang sama ({$candDateFormatted})"
-                    : "Kemungkinan duplikat (beda tanggal ±2 hari): tercatat pada {$candDateFormatted} (Rp " . number_format($amount, 0, ',', '.') . ")";
+                    : ($isExactDate
+                        ? "Nominal & tanggal sama dengan \"{$matchedTx->description}\" ({$candDateFormatted})"
+                        : "Kemungkinan duplikat (beda tanggal ±2 hari): tercatat pada {$candDateFormatted} (Rp " . number_format($amount, 0, ',', '.') . ")");
 
                 $item['is_duplicate'] = true;
-                $item['duplicate_type'] = $isExactDate ? 'exact' : 'possible';
+                $item['duplicate_type'] = ($isExactDate && $isExactDesc) ? 'exact' : 'possible';
                 $item['duplicate_reason'] = $reason;
                 $item['matched_transaction'] = [
                     'id'                     => $matchedTx->id,
@@ -312,8 +356,8 @@ class DuplicateTransactionHandler
                     'amount'                 => (float) $matchedTx->amount,
                 ];
 
-                // Exact duplicate -> auto-uncheck; possible (±2 hari) -> tetap tercentang dengan peringatan
-                $item['is_selected'] = $isExactDate ? false : ($item['is_selected'] ?? true);
+                // Exact duplicate -> auto-uncheck; possible -> tetap tercentang dengan peringatan
+                $item['is_selected'] = ($isExactDate && $isExactDesc) ? false : ($item['is_selected'] ?? true);
                 $duplicateCount++;
 
             } elseif ($isDuplicateInBatch) {

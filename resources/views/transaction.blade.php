@@ -262,6 +262,11 @@
                                             <span style="background-color: {{ $c['bg'] }}; color: {{ $c['text'] }}; border-color: {{ $c['border'] }};" class="px-2 py-0.5 border rounded text-[10px] font-semibold">
                                                 {{ $item->category->name ?? 'Lainnya' }}
                                             </span>
+                                            @if($item->budgetItem)
+                                                <span class="px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded text-[10px] font-semibold">
+                                                    🎯 {{ $item->budgetItem->name }}
+                                                </span>
+                                            @endif
                                         @endif
                                     @endif
                                     <span>•</span>
@@ -767,6 +772,20 @@
                         </div>
                     </div>
 
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Pos Anggaran / Amplop (Opsional)</label>
+                        <select name="budget_item_id" id="edit-budget-item-id" class="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white">
+                            <option value="">-- Tanpa Pos / Pengeluaran Umum --</option>
+                            @if(isset($budgetItems))
+                                @foreach($budgetItems as $bItem)
+                                    <option value="{{ $bItem->id }}">
+                                        🎯 {{ $bItem->name }} (Sisa: Rp {{ number_format(max(0, $bItem->remaining), 0, ',', '.') }})
+                                    </option>
+                                @endforeach
+                            @endif
+                        </select>
+                    </div>
+
                     <div class="pt-3 flex gap-3">
                         <button type="button" onclick="toggleModal('modal-edit')" class="flex-1 px-4 py-3 border border-gray-200 text-gray-600 rounded-xl font-bold text-sm hover:bg-gray-50 transition-all">
                             Batal
@@ -1036,6 +1055,8 @@
         document.getElementById('edit-fee').value = tx.fee || '';
         document.getElementById('edit-savings-id').value = tx.savings_id || '';
         document.getElementById('edit-category-id').value = tx.category_id || '';
+        const editBudgetEl = document.getElementById('edit-budget-item-id');
+        if (editBudgetEl) editBudgetEl.value = tx.budget_item_id || '';
 
         toggleModal('modal-edit');
     }

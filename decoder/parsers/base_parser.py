@@ -33,7 +33,12 @@ def clean_amount(val) -> float:
         if len(parts[-1]) == 3:
             s = s.replace(".", "")
     elif "," in s:
-        s = s.replace(",", ".")
+        parts = s.split(",")
+        if len(parts[-1]) == 3 and len(parts) >= 2:
+            # Format ribuan US/Inggris: 1,000 atau 1,250,000
+            s = s.replace(",", "")
+        else:
+            s = s.replace(",", ".")
 
     try:
         return abs(float(s))

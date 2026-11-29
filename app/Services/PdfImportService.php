@@ -186,12 +186,18 @@ class PdfImportService
 
             if (!empty($rawText)) {
                 try {
-                    $aiRows = $this->openRouterService->parseBankStatementWithAi($rawText);
+                    $user = User::find($userId);
+                    $aiRows = $this->openRouterService->forUser($user)->parseBankStatementWithAi($rawText);
                     if (!empty($aiRows) && is_array($aiRows) && count($aiRows) > 0) {
                         $rawRows = $aiRows;
                         $isAiParsed = true;
-                        $parserName = 'AI Assistant (OpenRouter)';
-                        Log::info('Berhasil mengekstrak transaksi via AI fallback', ['count' => count($rawRows)]);
+                        $parserName = ($user?->hasCustomAiConfig())
+                            ? 'AI Pribadi (' . ($user->ai_model ?: 'OpenAI-Compatible') . ')'
+                            : 'AI Assistant (OpenRouter)';
+                        Log::info('Berhasil mengekstrak transaksi via AI fallback', [
+                            'count'    => count($rawRows),
+                            'provider' => $user?->hasCustomAiConfig() ? 'custom' : 'openrouter',
+                        ]);
                     }
                 } catch (\Throwable $e) {
                     Log::warning('AI bank statement parsing failed: ' . $e->getMessage());
@@ -221,6 +227,7 @@ class PdfImportService
         $totalCashIn = 0;
         $totalCashOut = 0;
         $finalBalance = null;
+        $explicitClosingBalance = null;
 
         // Ambil budget aktif user jika userId tersedia untuk auto-matching
         $activeBudgets = collect([]);
@@ -286,6 +293,28 @@ class PdfImportService
 
             if ($amount <= 0) {
                 // Abaikan baris tanpa pergerakan uang
+                continue;
+            }
+
+            // Abaikan baris ringkasan saldo/total agar tidak masuk sebagai transaksi
+            $descUpper = mb_strtoupper($description, 'UTF-8');
+            $isClosingSummary = (bool) preg_match('/\b(SALDO AKHIR|SALDO TERKINI|CLOSING BALANCE|ENDING BALANCE|LATEST BALANCE)\b/u', $descUpper);
+            $isOtherSummary = (bool) preg_match('/\b(SALDO AWAL|SALDO SEBELUMNYA|OPENING BALANCE|TOTAL MUTASI|TOTAL DEBET|TOTAL KREDIT|TOTAL TRANSAKSI|JUMLAH MUTASI)\b/u', $descUpper);
+
+            if ($isClosingSummary || $isOtherSummary) {
+                if ($isClosingSummary) {
+                    $balCandidate = null;
+                    if (isset($row['balance']) && is_numeric($row['balance'])) {
+                        $balCandidate = (float) $row['balance'];
+                    } elseif (!empty($row['Balance']) || !empty($row['Saldo'])) {
+                        $balCandidate = $this->parseIndonesianAmount($row['Balance'] ?? $row['Saldo']);
+                    } else {
+                        $balCandidate = $amount;
+                    }
+                    if ($balCandidate !== null) {
+                        $explicitClosingBalance = $balCandidate;
+                    }
+                }
                 continue;
             }
 
@@ -357,17 +386,43 @@ class PdfImportService
             ];
         }
 
-        // Tentukan final_balance berdasarkan tanggal transaksi paling baru (mendukung urutan ascending maupun descending)
-        $itemsWithBalance = array_values(array_filter($items, fn($it) => $it['balance'] !== null));
-        if (!empty($itemsWithBalance)) {
-            $firstDate = $itemsWithBalance[0]['transaction_date'];
-            $lastDate = $itemsWithBalance[count($itemsWithBalance) - 1]['transaction_date'];
-            $isDescending = $firstDate > $lastDate;
+        if ($explicitClosingBalance !== null) {
+            $finalBalance = $explicitClosingBalance;
+        } else {
+            // Tentukan final_balance berdasarkan tanggal transaksi paling baru (mendukung urutan ascending maupun descending)
+            $itemsWithBalance = array_values(array_filter($items, fn($it) => $it['balance'] !== null));
+            if (!empty($itemsWithBalance)) {
+                $firstDate = $itemsWithBalance[0]['transaction_date'];
+                $lastDate = $itemsWithBalance[count($itemsWithBalance) - 1]['transaction_date'];
+                $isDescending = $firstDate > $lastDate;
 
-            $maxDate = max(array_column($itemsWithBalance, 'transaction_date'));
-            $onMaxDate = array_values(array_filter($itemsWithBalance, fn($it) => $it['transaction_date'] === $maxDate));
-            $latestRow = $isDescending ? $onMaxDate[0] : $onMaxDate[count($onMaxDate) - 1];
-            $finalBalance = $latestRow['balance'];
+                $maxDate = max(array_column($itemsWithBalance, 'transaction_date'));
+                $onMaxDate = array_values(array_filter($itemsWithBalance, fn($it) => $it['transaction_date'] === $maxDate));
+                $latestRow = $isDescending ? $onMaxDate[0] : $onMaxDate[count($onMaxDate) - 1];
+                $finalBalance = $latestRow['balance'];
+            }
+        }
+
+        // Beri pembeda (#1, #2, ...) untuk transaksi kanal generik non-rutin (misal "QRIS" polos tanpa nama merchant)
+        // yang muncul lebih dari 1x pada tanggal yang sama. Transaksi berulang rutin (Biaya Admin, Bunga, Pajak) dibiarkan bersih.
+        $genericNonRecurring = ['qris', 'qr', 'pembayaran qris', 'transfer', 'debit', 'edc', 'va', 'virtual account', 'bi-fast', 'bifast'];
+        $genericGroups = [];
+        foreach ($items as $idx => $it) {
+            $normDesc = mb_strtolower(trim(preg_replace('/\s+/', ' ', $it['description'])), 'UTF-8');
+            $isRecurringFee = (bool) preg_match('/\b(biaya\s+admin|admin|biaya\s+bi-fast|biaya\s+transfer|bunga|pajak|materai)\b/u', $normDesc);
+            if (!$isRecurringFee && in_array($normDesc, $genericNonRecurring, true)) {
+                $groupKey = $it['transaction_date'] . '|' . $it['type'] . '|' . $normDesc;
+                $genericGroups[$groupKey][] = $idx;
+            }
+        }
+        foreach ($genericGroups as $indices) {
+            if (count($indices) > 1) {
+                $seq = 1;
+                foreach ($indices as $idx) {
+                    $items[$idx]['description'] = $items[$idx]['description'] . ' (#' . $seq . ')';
+                    $seq++;
+                }
+            }
         }
 
         $duplicateCount = 0;
@@ -433,8 +488,15 @@ class PdfImportService
             }
             // Jika desimal biasa seperti 15.5, biarkan tetap ada titik
         } elseif (str_contains($str, ',')) {
-            // Hanya ada koma, ganti jadi titik desimal
-            $str = str_replace(',', '.', $str);
+            $parts = explode(',', $str);
+            $lastPart = end($parts);
+            if (strlen($lastPart) === 3 && count($parts) >= 2) {
+                // Format ribuan koma: 1,000 atau 1,250,000
+                $str = str_replace(',', '', $str);
+            } else {
+                // Desimal koma: 565,33 -> 565.33
+                $str = str_replace(',', '.', $str);
+            }
         }
 
         return abs((float) $str);
@@ -502,8 +564,8 @@ class PdfImportService
         $totalAmount = 0.0;
 
         DB::transaction(function () use ($user, $saving, $transactions, $updateBalance, $finalBalance, $skipDuplicates, &$savedCount, &$duplicatesSkipped, &$totalAmount) {
+            $preparedRows = [];
             foreach ($transactions as $trans) {
-                // Abaikan jika tidak dipilih (unselected)
                 if (isset($trans['is_selected']) && !$trans['is_selected']) {
                     continue;
                 }
@@ -517,27 +579,34 @@ class PdfImportService
                     ? $trans['type']
                     : 'Cash Out';
 
-                $description = trim($trans['description'] ?? 'Transaksi Import PDF');
-                $transactionDate = !empty($trans['transaction_date'])
-                    ? Carbon::parse($trans['transaction_date'])->format('Y-m-d')
-                    : now()->format('Y-m-d');
+                $preparedRows[] = array_merge($trans, [
+                    'amount'           => $amount,
+                    'type'             => $type,
+                    'description'      => trim($trans['description'] ?? 'Transaksi Import PDF'),
+                    'transaction_date' => !empty($trans['transaction_date'])
+                        ? Carbon::parse($trans['transaction_date'])->format('Y-m-d')
+                        : now()->format('Y-m-d'),
+                ]);
+            }
 
-                // Jika proteksi duplikat diaktifkan, lewati transaksi yang sudah ada
-                if ($skipDuplicates) {
-                    $existing = $this->duplicateHandler->findDuplicate(
-                        $user->id,
-                        $saving->id,
-                        $description,
-                        $amount,
-                        $transactionDate,
-                        $type
-                    );
+            // Hitung duplikat berbasis kuota (1-to-1 terhadap transaksi DB sebelum batch ini disimpan),
+            // sehingga transaksi identik yang sah di hari yang sama (misal Biaya Admin 3x) tetap tersimpan,
+            // namun tidak dobel jika PDF yang sama di-upload ulang.
+            if ($skipDuplicates && !empty($preparedRows)) {
+                $batchCheck = $this->duplicateHandler->detectBatch($user->id, $saving->id, $preparedRows);
+                $preparedRows = $batchCheck['transactions'];
+            }
 
-                    if ($existing) {
-                        $duplicatesSkipped++;
-                        continue;
-                    }
+            foreach ($preparedRows as $trans) {
+                if ($skipDuplicates && ($trans['duplicate_type'] ?? null) === 'exact') {
+                    $duplicatesSkipped++;
+                    continue;
                 }
+
+                $amount = $trans['amount'];
+                $type = $trans['type'];
+                $description = $trans['description'];
+                $transactionDate = $trans['transaction_date'];
 
                 $categoryId = !empty($trans['category_id']) ? (int) $trans['category_id'] : null;
                 $budgetItemId = !empty($trans['budget_item_id']) ? (int) $trans['budget_item_id'] : null;

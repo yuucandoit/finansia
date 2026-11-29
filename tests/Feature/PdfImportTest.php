@@ -593,5 +593,136 @@ class PdfImportTest extends TestCase
 
         $this->assertEquals(1, $biznetCount);
     }
+
+    public function test_save_imported_allows_legitimate_repeated_admin_fees_and_skips_reupload_duplicates()
+    {
+        $service = app(PdfImportService::class);
+
+        $threeAdminFees = [
+            [
+                'transaction_date' => '2026-11-27',
+                'type'             => 'Cash Out',
+                'description'      => 'BIAYA ADMIN BI-FAST',
+                'amount'           => 2500,
+                'is_selected'      => true,
+            ],
+            [
+                'transaction_date' => '2026-11-27',
+                'type'             => 'Cash Out',
+                'description'      => 'BIAYA ADMIN BI-FAST',
+                'amount'           => 2500,
+                'is_selected'      => true,
+            ],
+            [
+                'transaction_date' => '2026-11-27',
+                'type'             => 'Cash Out',
+                'description'      => 'BIAYA ADMIN BI-FAST',
+                'amount'           => 2500,
+                'is_selected'      => true,
+            ],
+        ];
+
+        // 1. Upload pertama (DB kosong): ke-3 biaya admin sah harus tersimpan semua
+        $first = $service->saveImported($this->user, $this->saving->id, $threeAdminFees, false, null, true);
+        $this->assertEquals(3, $first['count']);
+        $this->assertEquals(0, $first['duplicates_skipped']);
+
+        // 2. Upload ulang file yang sama: ke-3 biaya admin harus di-skip semua
+        $second = $service->saveImported($this->user, $this->saving->id, $threeAdminFees, false, null, true);
+        $this->assertEquals(0, $second['count']);
+        $this->assertEquals(3, $second['duplicates_skipped']);
+
+        // 3. Upload file lanjutan dengan 4 biaya admin (3 lama + 1 baru): 3 di-skip, 1 baru tersimpan
+        $fourAdminFees = array_merge($threeAdminFees, [[
+            'transaction_date' => '2026-11-27',
+            'type'             => 'Cash Out',
+            'description'      => 'BIAYA ADMIN BI-FAST',
+            'amount'           => 2500,
+            'is_selected'      => true,
+        ]]);
+        $third = $service->saveImported($this->user, $this->saving->id, $fourAdminFees, false, null, true);
+        $this->assertEquals(1, $third['count']);
+        $this->assertEquals(3, $third['duplicates_skipped']);
+
+        $totalInDb = Transaction::where('user_id', $this->user->id)
+            ->where('savings_id', $this->saving->id)
+            ->where('description', 'BIAYA ADMIN BI-FAST')
+            ->count();
+        $this->assertEquals(4, $totalInDb);
+    }
+
+    public function test_generic_qris_label_matches_existing_qris_and_same_amount_date_transactions()
+    {
+        Transaction::create([
+            'user_id'          => $this->user->id,
+            'savings_id'       => $this->saving->id,
+            'transaction_date' => '2026-11-27',
+            'amount'           => 25000,
+            'description'      => 'Pembayaran QRIS Kopi Kenangan',
+            'type'             => 'Cash Out',
+            'direction'        => 'out',
+        ]);
+
+        Transaction::create([
+            'user_id'          => $this->user->id,
+            'savings_id'       => $this->saving->id,
+            'transaction_date' => '2026-11-27',
+            'amount'           => 30000,
+            'description'      => 'Beli Nasi Goreng',
+            'type'             => 'Cash Out',
+            'direction'        => 'out',
+        ]);
+
+        $service = app(PdfImportService::class);
+        $preview = $service->normalizeExtractedRows([
+            ['date' => '2026-11-27', 'description' => 'QRIS', 'type' => 'Cash Out', 'amount' => 25000],
+            ['date' => '2026-11-27', 'description' => 'QRIS', 'type' => 'Cash Out', 'amount' => 30000],
+        ], $this->user->id, $this->saving->id);
+
+        // 1. "QRIS" vs "Pembayaran QRIS Kopi Kenangan" -> exact duplicate, auto-uncheck
+        $this->assertTrue($preview['transactions'][0]['is_duplicate']);
+        $this->assertEquals('exact', $preview['transactions'][0]['duplicate_type']);
+        $this->assertFalse($preview['transactions'][0]['is_selected']);
+
+        // 2. "QRIS" vs "Beli Nasi Goreng" (nominal & tanggal persis sama) -> possible duplicate warning
+        $this->assertTrue($preview['transactions'][1]['is_duplicate']);
+        $this->assertEquals('possible', $preview['transactions'][1]['duplicate_type']);
+    }
+
+    public function test_cleaner_disambiguates_multiple_generic_qris_but_keeps_recurring_admin_fees_clean()
+    {
+        $service = app(PdfImportService::class);
+
+        $preview = $service->normalizeExtractedRows([
+            ['date' => '2026-11-28', 'description' => 'QRIS', 'type' => 'Cash Out', 'amount' => 25000],
+            ['date' => '2026-11-28', 'description' => 'QRIS', 'type' => 'Cash Out', 'amount' => 25000],
+            ['date' => '2026-11-28', 'description' => 'Biaya Admin BI-FAST', 'type' => 'Cash Out', 'amount' => 2500],
+            ['date' => '2026-11-28', 'description' => 'Biaya Admin BI-FAST', 'type' => 'Cash Out', 'amount' => 2500],
+        ], $this->user->id, $this->saving->id);
+
+        $this->assertEquals('QRIS (#1)', $preview['transactions'][0]['description']);
+        $this->assertEquals('QRIS (#2)', $preview['transactions'][1]['description']);
+        $this->assertFalse($preview['transactions'][0]['is_duplicate']);
+        $this->assertFalse($preview['transactions'][1]['is_duplicate']);
+
+        // Biaya Admin tetap bersih tanpa (#1) / (#2)
+        $this->assertEquals('Biaya Admin BI-FAST', $preview['transactions'][2]['description']);
+        $this->assertEquals('Biaya Admin BI-FAST', $preview['transactions'][3]['description']);
+
+        // Simpan batch pertama: ke-4 transaksi tersimpan
+        $saved = $service->saveImported($this->user, $this->saving->id, $preview['transactions'], false, null, true);
+        $this->assertEquals(4, $saved['count']);
+
+        // Re-upload PDF yang sama: ke-4 transaksi terdeteksi exact duplicate dan ter-skip semua
+        $reuploadPreview = $service->normalizeExtractedRows([
+            ['date' => '2026-11-28', 'description' => 'QRIS', 'type' => 'Cash Out', 'amount' => 25000],
+            ['date' => '2026-11-28', 'description' => 'QRIS', 'type' => 'Cash Out', 'amount' => 25000],
+            ['date' => '2026-11-28', 'description' => 'Biaya Admin BI-FAST', 'type' => 'Cash Out', 'amount' => 2500],
+            ['date' => '2026-11-28', 'description' => 'Biaya Admin BI-FAST', 'type' => 'Cash Out', 'amount' => 2500],
+        ], $this->user->id, $this->saving->id);
+
+        $reuploadSave = $service->saveImported($this->user, $this->saving->id, $reuploadPreview['transactions'], false, null, true);
+        $this->assertEquals(0, $reuploadSave['count']);
+    }
 }
 

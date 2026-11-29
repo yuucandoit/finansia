@@ -108,6 +108,17 @@ class BriParser(BaseBankParser):
     name = "Bank BRI"
     bank_code = "bri"
 
+    SUMMARY_KEYWORDS = (
+        "SALDO AWAL", "SALDO AKHIR", "SALDO TERKINI", "SALDO SEBELUMNYA",
+        "TOTAL MUTASI", "TOTAL DEBET", "TOTAL KREDIT", "TOTAL TRANSAKSI",
+        "OPENING BALANCE", "CLOSING BALANCE", "ENDING BALANCE",
+        "HALAMAN", "BERSAMBUNG",
+    )
+
+    def _is_summary_text(self, text: str) -> bool:
+        upper = (text or "").upper()
+        return any(k in upper for k in self.SUMMARY_KEYWORDS)
+
     def can_handle(self, text: str) -> bool:
         t = text.lower()
         return (
@@ -161,11 +172,11 @@ class BriParser(BaseBankParser):
                     if not raw_date or not re.search(r"\d", raw_date):
                         continue
 
-                    # Filter jika baris adalah summary/header
-                    if any(k in raw_date.upper() for k in ["SALDO AWAL", "SALDO AKHIR", "TOTAL", "HALAMAN"]):
-                        continue
-
                     desc = clean_text(row[desc_idx]) if desc_idx != -1 else "Transaksi BRI"
+
+                    # Filter jika baris adalah summary/header (baik di kolom tanggal maupun uraian)
+                    if self._is_summary_text(raw_date) or self._is_summary_text(desc) or "TOTAL" in raw_date.upper():
+                        continue
                     debet_val = clean_amount(row[debet_idx]) if debet_idx != -1 else 0.0
                     kredit_val = clean_amount(row[kredit_idx]) if kredit_idx != -1 else 0.0
                     saldo_val = clean_amount(row[saldo_idx]) if saldo_idx != -1 and row[saldo_idx] else None
@@ -197,6 +208,13 @@ class BriParser(BaseBankParser):
             return all_transactions
 
         # -------------------------------------------------------------
+        # METODE 1B: Parser Blok Vertikal e-Statement BRImo
+        # -------------------------------------------------------------
+        brimo_rows = self._parse_brimo_blocks(doc, period_year)
+        if brimo_rows:
+            return brimo_rows
+
+        # -------------------------------------------------------------
         # METODE 2: Fallback Ekstraksi Text Line-by-Line Regex
         # -------------------------------------------------------------
         print("Tabel markdown kosong, mencoba parser baris teks BRI...\n", file=sys.stderr)
@@ -211,8 +229,8 @@ class BriParser(BaseBankParser):
             lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
 
             for line in lines:
-                # Lewati baris saldo awal/akhir, header, footer
-                if any(k in line.upper() for k in ["SALDO AWAL", "SALDO AKHIR", "MUTASI CR", "MUTASI DB", "HALAMAN", "BERSAMBUNG"]):
+                # Lewati baris saldo awal/akhir, total mutasi, header, footer
+                if self._is_summary_text(line) or any(k in line.upper() for k in ["MUTASI CR", "MUTASI DB"]):
                     continue
 
                 date_match = date_pattern.match(line)
@@ -267,6 +285,98 @@ class BriParser(BaseBankParser):
             all_transactions.append(current_tx)
 
         return all_transactions
+
+    def _parse_brimo_blocks(self, doc, period_year: str) -> list[dict]:
+        """Parser khusus e-Statement BRImo (LAPORAN TRANSAKSI FINANSIAL) dengan kolom vertikal per baris."""
+        ts_pattern = re.compile(r"^(\d{2}[/-]\d{2}[/-]\d{2,4})\s+\d{2}:\d{2}:\d{2}$")
+        money_pattern = re.compile(r"^[\d,]+\.\d{2}$")
+        teller_pattern = re.compile(r"^\d{6,10}$")
+        stop_prefixes = (
+            "KEPADA YTH", "CREATED BY BRIMO", "SALDO AWAL", "OPENING BALANCE",
+            "TOTAL TRANSAKSI", "SALDO AKHIR", "CLOSING BALANCE", "TERBILANG",
+            "HALAMAN ", "PAGE ", "LAPORAN TRANSAKSI", "STATEMENT OF FINANCIAL",
+            "TANGGAL TRANSAKSI", "TRANSACTION DATE", "URAIAN TRANSAKSI",
+            "TRANSACTION DESCRIPTION", "TELLER", "USER ID", "DEBET", "DEBIT",
+            "KREDIT", "CREDIT", "SALDO", "BALANCE", "--- HALAMAN BARU ---",
+        )
+
+        blocks = []
+        current_date = None
+        current_lines = []
+
+        for page in doc:
+            text = page.get_text("text")
+            for raw_line in text.splitlines():
+                line = raw_line.strip()
+                if not line:
+                    continue
+
+                m_ts = ts_pattern.match(line)
+                if m_ts:
+                    if current_date and current_lines:
+                        blocks.append((current_date, current_lines))
+                    current_date = m_ts.group(1)
+                    current_lines = []
+                    continue
+
+                if current_date is not None:
+                    upper = line.upper()
+                    if any(upper.startswith(prefix) for prefix in stop_prefixes):
+                        blocks.append((current_date, current_lines))
+                        current_date = None
+                        current_lines = []
+                        continue
+                    current_lines.append(line)
+
+        if current_date and current_lines:
+            blocks.append((current_date, current_lines))
+
+        transactions = []
+        for raw_date, lines in blocks:
+            if len(lines) < 4:
+                continue
+
+            # 3 baris terakhir harus angka Debet, Kredit, Saldo
+            if not (
+                money_pattern.match(lines[-3])
+                and money_pattern.match(lines[-2])
+                and money_pattern.match(lines[-1])
+            ):
+                continue
+
+            debet_val = clean_amount(lines[-3])
+            kredit_val = clean_amount(lines[-2])
+            saldo_val = clean_amount(lines[-1])
+
+            desc_lines = lines[:-3]
+            if desc_lines and teller_pattern.match(desc_lines[-1]):
+                desc_lines = desc_lines[:-1]
+
+            desc = clean_text(" ".join(desc_lines)) or "Transaksi BRI"
+            if self._is_summary_text(desc):
+                continue
+
+            std_date = format_bri_date(raw_date, period_year)
+            if kredit_val > 0:
+                transactions.append({
+                    "date": std_date,
+                    "raw_date": raw_date,
+                    "description": desc,
+                    "type": "Cash In",
+                    "amount": kredit_val,
+                    "balance": saldo_val,
+                })
+            elif debet_val > 0:
+                transactions.append({
+                    "date": std_date,
+                    "raw_date": raw_date,
+                    "description": desc,
+                    "type": "Cash Out",
+                    "amount": debet_val,
+                    "balance": saldo_val,
+                })
+
+        return transactions
 
     def _find_col(self, header: list[str], candidates: list[str]) -> int:
         for c in candidates:

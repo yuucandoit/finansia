@@ -704,7 +704,7 @@
             <div onclick="closePdfImportModal()" class="fixed inset-0 bg-gray-900/60 backdrop-blur-sm transition-opacity"></div>
             <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
 
-            <div class="inline-block align-bottom bg-white rounded-2xl sm:rounded-3xl text-left overflow-hidden shadow-2xl transform transition-all sm:my-8 sm:align-middle sm:max-w-xl sm:w-full border border-gray-100">
+            <div class="inline-block align-bottom bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl text-left overflow-hidden shadow-2xl transform transition-all sm:my-8 sm:align-middle sm:max-w-xl sm:w-full border border-gray-100 dark:border-slate-700">
                 <!-- Modal Header -->
                 <div class="bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 p-6 text-white relative">
                     <button onclick="closePdfImportModal()" type="button" class="absolute top-5 right-5 text-white/80 hover:text-white bg-white/10 hover:bg-white/20 rounded-full w-8 h-8 flex items-center justify-center transition-colors">
@@ -729,19 +729,19 @@
                 <form id="pdfUploadForm" onsubmit="handlePdfExtraction(event)" class="p-6 space-y-5">
                     <!-- Pilih Rekening Bank -->
                     <div>
-                        <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                        <label class="block text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-2">
                             Pilih Rekening Tujuan <span class="text-red-500">*</span>
                         </label>
                         @if($savings->isEmpty())
-                            <div class="bg-amber-50 border border-amber-200 text-amber-800 p-3.5 rounded-xl text-xs flex items-center gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4 flex-shrink-0 text-amber-600">
+                            <div class="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-700/60 text-amber-800 dark:text-amber-200 p-3.5 rounded-xl text-xs flex items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4 flex-shrink-0 text-amber-600 dark:text-amber-400">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
                                 </svg>
-                                <span>Anda belum memiliki rekening tabungan. <a href="{{ route('saving.index') }}" class="underline font-bold text-amber-900">Buat rekening</a> terlebih dahulu.</span>
+                                <span>Anda belum memiliki rekening tabungan. <a href="{{ route('saving.index') }}" class="underline font-bold text-amber-900 dark:text-amber-100">Buat rekening</a> terlebih dahulu.</span>
                             </div>
                         @else
                             <div class="relative">
-                                <select id="importPdfSavingsId" name="savings_id" required class="w-full appearance-none bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm text-gray-800 font-medium focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all outline-none">
+                                <select id="importPdfSavingsId" name="savings_id" required class="w-full appearance-none bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl px-4 py-3 text-sm text-gray-800 dark:text-slate-100 font-medium focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all outline-none">
                                     <option value="" disabled selected>-- Pilih Rekening / Bank Anda --</option>
                                     @foreach($savings as $savingAccount)
                                         <option value="{{ $savingAccount->id }}" data-balance="{{ $savingAccount->current_balance }}" data-name="{{ $savingAccount->name }}">
@@ -749,7 +749,7 @@
                                         </option>
                                     @endforeach
                                 </select>
-                                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3.5 text-gray-400">
+                                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3.5 text-gray-400 dark:text-slate-400">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
                                     </svg>
@@ -760,36 +760,36 @@
 
                     <!-- Upload File PDF Area -->
                     <div>
-                        <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                        <label class="block text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-2">
                             File Dokumen PDF <span class="text-red-500">*</span>
                         </label>
-                        <div id="pdfDropzone" class="border-2 border-dashed border-gray-300 hover:border-blue-500 bg-gray-50/70 hover:bg-blue-50/50 rounded-2xl p-6 text-center transition-all cursor-pointer relative group">
+                        <div id="pdfDropzone" class="border-2 border-dashed border-gray-300 dark:border-slate-700 hover:border-blue-500 dark:hover:border-blue-500 bg-gray-50/70 dark:bg-slate-800/60 hover:bg-blue-50/50 dark:hover:bg-blue-950/30 rounded-2xl p-6 text-center transition-all cursor-pointer relative group">
                             <input type="file" id="pdfFileInput" name="file" accept=".pdf,application/pdf" required class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" onchange="handleFileSelect(this)">
                             
                             <!-- State: Kosong / Belum Pilih -->
                             <div id="dropzoneEmpty">
-                                <div class="w-12 h-12 bg-blue-100 text-blue-600 rounded-2xl mx-auto flex items-center justify-center mb-3 group-hover:scale-110 transition-transform shadow-sm">
+                                <div class="w-12 h-12 bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 rounded-2xl mx-auto flex items-center justify-center mb-3 group-hover:scale-110 transition-transform shadow-sm">
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-6 h-6">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
                                     </svg>
                                 </div>
-                                <p class="text-sm font-semibold text-gray-700">Pilih file PDF atau seret ke sini</p>
-                                <p class="text-xs text-gray-400 mt-1">Format .pdf mutasi rekening e-statement (Maks. 20MB)</p>
+                                <p class="text-sm font-semibold text-gray-700 dark:text-slate-200">Pilih file PDF atau seret ke sini</p>
+                                <p class="text-xs text-gray-400 dark:text-slate-400 mt-1">Format .pdf mutasi rekening e-statement (Maks. 20MB)</p>
                             </div>
 
                             <!-- State: File Terpilih -->
                             <div id="dropzoneSelected" class="hidden">
                                 <div class="flex items-center justify-center gap-3 text-left">
-                                    <div class="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center flex-shrink-0">
+                                    <div class="w-10 h-10 rounded-xl bg-red-100 dark:bg-rose-950/50 text-red-600 dark:text-rose-400 flex items-center justify-center flex-shrink-0">
                                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
                                         </svg>
                                     </div>
                                     <div class="min-w-0 flex-1">
-                                        <p id="selectedFileName" class="text-sm font-bold text-gray-800 truncate">document.pdf</p>
-                                        <p id="selectedFileSize" class="text-xs text-gray-500">0 KB</p>
+                                        <p id="selectedFileName" class="text-sm font-bold text-gray-800 dark:text-slate-100 truncate">document.pdf</p>
+                                        <p id="selectedFileSize" class="text-xs text-gray-500 dark:text-slate-400">0 KB</p>
                                     </div>
-                                    <button type="button" onclick="clearSelectedFile(event)" class="text-xs text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg font-semibold transition-colors">
+                                    <button type="button" onclick="clearSelectedFile(event)" class="text-xs text-red-600 dark:text-rose-300 hover:text-red-700 dark:hover:text-rose-200 bg-red-50 dark:bg-rose-950/60 hover:bg-red-100 dark:hover:bg-rose-900/60 px-3 py-1.5 rounded-lg font-semibold transition-colors">
                                         Ganti
                                     </button>
                                 </div>
@@ -800,15 +800,15 @@
                     <!-- Password PDF (Opsional) -->
                     <div>
                         <div class="flex justify-between items-center mb-1.5">
-                            <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider">
-                                Password PDF <span class="text-gray-400 font-normal lowercase">(opsional)</span>
+                            <label class="block text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider">
+                                Password PDF <span class="text-gray-400 dark:text-slate-500 font-normal lowercase">(opsional)</span>
                             </label>
-                            <span class="text-[11px] text-gray-500">Kosongkan jika file tidak terkunci</span>
+                            <span class="text-[11px] text-gray-500 dark:text-slate-400">Kosongkan jika file tidak terkunci</span>
                         </div>
                         <div class="relative">
                             <input type="password" id="importPdfPassword" name="password" placeholder="Contoh: Tanggal lahir DDMMYYYY (jika diproteksi)"
-                                   class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-800 font-medium focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all outline-none pr-10">
-                            <button type="button" onclick="togglePasswordVisibility('importPdfPassword')" class="absolute inset-y-0 right-0 px-3 flex items-center text-gray-400 hover:text-gray-600">
+                                   class="w-full bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-gray-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 font-medium focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all outline-none pr-10">
+                            <button type="button" onclick="togglePasswordVisibility('importPdfPassword')" class="absolute inset-y-0 right-0 px-3 flex items-center text-gray-400 dark:text-slate-400 hover:text-gray-600 dark:hover:text-slate-200">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
@@ -818,20 +818,20 @@
                     </div>
 
                     <!-- Info Alert -->
-                    <div class="bg-blue-50/70 border border-blue-100 rounded-xl p-3.5 flex items-start gap-3">
-                        <div class="text-blue-600 mt-0.5">
+                    <div class="bg-blue-50/70 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-800/60 rounded-xl p-3.5 flex items-start gap-3">
+                        <div class="text-blue-600 dark:text-blue-400 mt-0.5">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
                             </svg>
                         </div>
-                        <p class="text-xs text-blue-900 leading-relaxed">
-                            Data akan diekstrak menggunakan parser AI & OCR. Anda dapat <strong>memeriksa dan mengubah</strong> seluruh nominal, tanggal, kategori, atau menghapus baris sebelum disimpan ke sistem.
+                        <p class="text-xs text-blue-900 dark:text-blue-200 leading-relaxed">
+                            Data akan diekstrak menggunakan parser AI &amp; OCR. Anda dapat <strong>memeriksa dan mengubah</strong> seluruh nominal, tanggal, kategori, atau menghapus baris sebelum disimpan ke sistem.
                         </p>
                     </div>
 
                     <!-- Footer Action Buttons -->
                     <div class="flex gap-3 pt-2">
-                        <button type="button" onclick="closePdfImportModal()" class="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 py-2.5 px-4 rounded-xl font-semibold text-sm transition-all">
+                        <button type="button" onclick="closePdfImportModal()" class="flex-1 bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-200 py-2.5 px-4 rounded-xl font-semibold text-sm transition-all">
                             Batal
                         </button>
                         <button type="submit" id="btnStartExtract" class="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white py-2.5 px-5 rounded-xl font-bold text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2">
@@ -853,33 +853,33 @@
         <div class="flex items-center justify-center min-h-screen px-4 text-center">
             <div class="fixed inset-0 bg-slate-900/75 backdrop-blur-md transition-opacity"></div>
             
-            <div class="relative bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl border border-gray-100 text-center overflow-hidden">
+            <div class="relative bg-white dark:bg-slate-900 rounded-3xl p-8 max-w-md w-full shadow-2xl border border-gray-100 dark:border-slate-700 text-center overflow-hidden">
                 <!-- Laser Scanning Animation Graphic -->
-                <div class="relative w-24 h-28 mx-auto mb-6 bg-blue-50 border-2 border-blue-200 rounded-2xl flex flex-col justify-between p-3.5 shadow-md overflow-hidden">
+                <div class="relative w-24 h-28 mx-auto mb-6 bg-blue-50 dark:bg-blue-950/50 border-2 border-blue-200 dark:border-blue-800/70 rounded-2xl flex flex-col justify-between p-3.5 shadow-md overflow-hidden">
                     <div class="space-y-1.5">
-                        <div class="w-10 h-2 bg-blue-300 rounded"></div>
-                        <div class="w-16 h-1.5 bg-blue-200 rounded"></div>
-                        <div class="w-12 h-1.5 bg-blue-200 rounded"></div>
+                        <div class="w-10 h-2 bg-blue-300 dark:bg-blue-600/80 rounded"></div>
+                        <div class="w-16 h-1.5 bg-blue-200 dark:bg-blue-800/70 rounded"></div>
+                        <div class="w-12 h-1.5 bg-blue-200 dark:bg-blue-800/70 rounded"></div>
                     </div>
                     <div class="space-y-1.5">
-                        <div class="w-14 h-1.5 bg-blue-200 rounded"></div>
-                        <div class="w-8 h-1.5 bg-blue-200 rounded"></div>
+                        <div class="w-14 h-1.5 bg-blue-200 dark:bg-blue-800/70 rounded"></div>
+                        <div class="w-8 h-1.5 bg-blue-200 dark:bg-blue-800/70 rounded"></div>
                     </div>
                     <!-- Moving Scanner Bar -->
                     <div class="absolute inset-x-0 h-1 bg-gradient-to-r from-transparent via-blue-500 to-transparent shadow-[0_0_12px_rgba(59,130,246,0.9)] animate-scanner"></div>
                 </div>
 
-                <h3 class="text-lg font-bold text-gray-900 mb-1.5">Mengekstrak Transaksi PDF...</h3>
-                <p class="text-xs text-gray-500 max-w-xs mx-auto mb-5 leading-relaxed">
+                <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-1.5">Mengekstrak Transaksi PDF...</h3>
+                <p class="text-xs text-gray-500 dark:text-slate-400 max-w-xs mx-auto mb-5 leading-relaxed">
                     Parser Python sedang membaca halaman e-statement dan mendeteksi kolom tanggal, deskripsi, serta nominal.
                 </p>
 
                 <!-- Animated Progress Indicator -->
-                <div class="w-full bg-gray-100 rounded-full h-2 overflow-hidden mb-3">
+                <div class="w-full bg-gray-100 dark:bg-slate-800 rounded-full h-2 overflow-hidden mb-3">
                     <div class="bg-gradient-to-r from-blue-500 to-indigo-600 h-2 rounded-full w-2/3 animate-pulse"></div>
                 </div>
 
-                <p class="text-[11px] text-gray-400 font-medium">Harap jangan menutup browser saat proses ekstraksi berlangsung.</p>
+                <p class="text-[11px] text-gray-400 dark:text-slate-500 font-medium">Harap jangan menutup browser saat proses ekstraksi berlangsung.</p>
             </div>
         </div>
     </div>
@@ -891,7 +891,7 @@
         <div class="flex items-center justify-center min-h-screen p-2 sm:p-4 text-center">
             <div onclick="closeReviewModal()" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm transition-opacity"></div>
             
-            <div class="relative bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-gray-100 max-w-6xl w-full mx-auto my-4 text-left overflow-hidden flex flex-col max-h-[92vh]">
+            <div class="relative bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl shadow-2xl border border-gray-100 dark:border-slate-700 max-w-6xl w-full mx-auto my-4 text-left overflow-hidden flex flex-col max-h-[92vh]">
                 
                 <!-- Review Modal Header -->
                 <div class="p-4 sm:p-6 bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-950 text-white flex-shrink-0">
@@ -933,46 +933,46 @@
                 </div>
 
                 <!-- Duplicate Alert Banner -->
-                <div id="pdfDuplicateAlertBanner" class="hidden mx-4 sm:mx-6 mt-3 p-3.5 bg-amber-50/90 border border-amber-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900 shadow-sm flex-shrink-0">
+                <div id="pdfDuplicateAlertBanner" class="hidden mx-4 sm:mx-6 mt-3 p-3.5 bg-amber-50/90 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-700/60 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200 shadow-sm flex-shrink-0">
                     <div class="flex items-center gap-3">
                         <span class="text-xl">⚠️</span>
                         <div>
-                            <p class="font-bold text-amber-950"><span id="duplicateAlertCount">0</span> transaksi terdeteksi serupa pada rekening ini.</p>
-                            <p class="text-[11px] text-amber-800">Berdasarkan nama transaksi dan nominal yang cocok dengan catatan sebelumnya. Transaksi duplikat otomatis di-uncheck agar tidak tercatat ganda.</p>
+                            <p class="font-bold text-amber-950 dark:text-amber-100"><span id="duplicateAlertCount">0</span> transaksi terdeteksi serupa pada rekening ini.</p>
+                            <p class="text-[11px] text-amber-800 dark:text-amber-300">Berdasarkan nama transaksi dan nominal yang cocok dengan catatan sebelumnya. Transaksi duplikat otomatis di-uncheck agar tidak tercatat ganda.</p>
                         </div>
                     </div>
                     <div class="flex items-center gap-2 flex-shrink-0">
                         <button type="button" onclick="selectOnlyNewTransactions()" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs transition-colors shadow-sm">
                             Pilih Hanya Transaksi Baru
                         </button>
-                        <button type="button" onclick="selectAllTransactions()" class="px-3 py-1.5 bg-white hover:bg-amber-100 text-amber-800 border border-amber-300 font-bold rounded-xl text-xs transition-colors">
+                        <button type="button" onclick="selectAllTransactions()" class="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 font-bold rounded-xl text-xs transition-colors">
                             Pilih Semua
                         </button>
                     </div>
                 </div>
 
                 <!-- Review Toolbar (Search, Filter, Select All, Balance Update Toggle) -->
-                <div class="bg-gray-50 border-b border-gray-200 p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 flex-shrink-0">
+                <div class="bg-gray-50 dark:bg-slate-800/80 border-b border-gray-200 dark:border-slate-700 p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 flex-shrink-0">
                     <div class="flex items-center gap-3 flex-wrap">
                         <!-- Select All Checkbox -->
-                        <label class="inline-flex items-center gap-2 cursor-pointer bg-white px-3 py-1.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 transition-colors shadow-sm">
-                            <input type="checkbox" id="selectAllCheckbox" onchange="toggleSelectAll(this)" checked class="rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4">
+                        <label class="inline-flex items-center gap-2 cursor-pointer bg-white dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-bold text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors shadow-sm">
+                            <input type="checkbox" id="selectAllCheckbox" onchange="toggleSelectAll(this)" checked class="rounded border-gray-300 dark:border-slate-600 dark:bg-slate-800 text-blue-600 focus:ring-blue-500 w-4 h-4">
                             <span>Pilih Semua</span>
                         </label>
 
                         <!-- Filter Type Pills -->
-                        <div class="inline-flex rounded-xl bg-gray-200/70 p-0.5 text-xs font-semibold">
-                            <button type="button" onclick="setReviewFilter('all')" id="filterTabAll" class="filter-tab px-3 py-1 rounded-lg bg-white text-gray-800 shadow-sm transition-all">Semua</button>
-                            <button type="button" onclick="setReviewFilter('Cash In')" id="filterTabIn" class="filter-tab px-3 py-1 rounded-lg text-gray-600 hover:text-gray-800 transition-all">Pemasukan</button>
-                            <button type="button" onclick="setReviewFilter('Cash Out')" id="filterTabOut" class="filter-tab px-3 py-1 rounded-lg text-gray-600 hover:text-gray-800 transition-all">Pengeluaran</button>
-                            <button type="button" onclick="setReviewFilter('duplicate')" id="filterTabDuplicate" class="filter-tab hidden px-3 py-1 rounded-lg text-amber-800 hover:text-amber-950 transition-all">⚠️ Duplikat (<span id="filterTabDuplicateCount">0</span>)</button>
+                        <div class="inline-flex rounded-xl bg-gray-200/70 dark:bg-slate-900/80 p-0.5 text-xs font-semibold">
+                            <button type="button" onclick="setReviewFilter('all')" id="filterTabAll" class="filter-tab px-3 py-1 rounded-lg bg-white dark:bg-slate-700 text-gray-800 dark:text-white shadow-sm transition-all">Semua</button>
+                            <button type="button" onclick="setReviewFilter('Cash In')" id="filterTabIn" class="filter-tab px-3 py-1 rounded-lg text-gray-600 dark:text-slate-300 hover:text-gray-800 dark:hover:text-white transition-all">Pemasukan</button>
+                            <button type="button" onclick="setReviewFilter('Cash Out')" id="filterTabOut" class="filter-tab px-3 py-1 rounded-lg text-gray-600 dark:text-slate-300 hover:text-gray-800 dark:hover:text-white transition-all">Pengeluaran</button>
+                            <button type="button" onclick="setReviewFilter('duplicate')" id="filterTabDuplicate" class="filter-tab hidden px-3 py-1 rounded-lg text-amber-800 dark:text-amber-300 hover:text-amber-950 dark:hover:text-amber-200 transition-all">⚠️ Duplikat (<span id="filterTabDuplicateCount">0</span>)</button>
                         </div>
 
                         <!-- Search Box -->
                         <div class="relative flex-1 sm:w-64">
                             <input type="text" id="reviewSearchInput" oninput="handleReviewSearch(this.value)" placeholder="Cari deskripsi atau nominal..."
-                                   class="w-full bg-white border border-gray-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-gray-800 placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
-                            <svg class="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                   class="w-full bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl pl-8 pr-3 py-1.5 text-xs text-gray-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                            <svg class="w-3.5 h-3.5 text-gray-400 dark:text-slate-500 absolute left-2.5 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                             </svg>
                         </div>
@@ -980,18 +980,18 @@
 
                     <!-- Update Saldo Toggle -->
                     <div id="updateBalanceContainer" class="flex items-center gap-2">
-                        <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-gray-700 bg-blue-50/80 border border-blue-200/70 px-3 py-1.5 rounded-xl hover:bg-blue-100/60 transition-colors">
-                            <input type="checkbox" id="updateBalanceCheckbox" checked class="rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4">
-                            <span>Perbarui saldo rekening ke saldo akhir PDF (<strong id="reviewFinalBalanceLabel" class="text-blue-700">Rp 0</strong>)</span>
+                        <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-gray-700 dark:text-slate-200 bg-blue-50/80 dark:bg-blue-950/50 border border-blue-200/70 dark:border-blue-800/60 px-3 py-1.5 rounded-xl hover:bg-blue-100/60 dark:hover:bg-blue-900/50 transition-colors">
+                            <input type="checkbox" id="updateBalanceCheckbox" checked class="rounded border-gray-300 dark:border-slate-600 dark:bg-slate-800 text-blue-600 focus:ring-blue-500 w-4 h-4">
+                            <span>Perbarui saldo rekening ke saldo akhir PDF (<strong id="reviewFinalBalanceLabel" class="text-blue-700 dark:text-blue-300">Rp 0</strong>)</span>
                         </label>
                     </div>
                 </div>
 
                 <!-- Review Editable Table Container -->
-                <div class="overflow-x-auto overflow-y-auto flex-1 p-2 sm:p-4 min-h-[300px]">
+                <div class="overflow-x-auto overflow-y-auto flex-1 p-2 sm:p-4 min-h-[300px] bg-white dark:bg-slate-900">
                     <table class="w-full text-left border-collapse min-w-[900px]">
                         <thead>
-                            <tr class="text-[11px] font-bold text-gray-500 uppercase tracking-wider border-b border-gray-200 bg-gray-50/50 sticky top-0 z-10">
+                            <tr class="text-[11px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider border-b border-gray-200 dark:border-slate-700 bg-gray-50/90 dark:bg-slate-800/95 sticky top-0 z-10">
                                 <th class="p-2.5 w-10 text-center">Pilih</th>
                                 <th class="p-2.5 w-32">Tanggal</th>
                                 <th class="p-2.5 w-32">Tipe</th>
@@ -1003,31 +1003,31 @@
                                 <th class="p-2.5 w-12 text-center">Hapus</th>
                             </tr>
                         </thead>
-                        <tbody id="reviewTableBody" class="divide-y divide-gray-100 text-xs">
+                        <tbody id="reviewTableBody" class="divide-y divide-gray-100 dark:divide-slate-800 text-xs">
                             <!-- Rows dynamically populated by JavaScript -->
                         </tbody>
                     </table>
 
                     <!-- Empty State in Table -->
                     <div id="reviewEmptyState" class="hidden text-center py-12">
-                        <div class="w-12 h-12 bg-gray-100 text-gray-400 rounded-2xl mx-auto flex items-center justify-center mb-3">
+                        <div class="w-12 h-12 bg-gray-100 dark:bg-slate-800 text-gray-400 dark:text-slate-500 rounded-2xl mx-auto flex items-center justify-center mb-3">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-6 h-6">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
                             </svg>
                         </div>
-                        <p class="text-sm font-semibold text-gray-600">Tidak ada transaksi yang cocok dengan filter</p>
+                        <p class="text-sm font-semibold text-gray-600 dark:text-slate-300">Tidak ada transaksi yang cocok dengan filter</p>
                     </div>
                 </div>
 
                 <!-- Review Modal Footer -->
-                <div class="bg-gray-50 border-t border-gray-200 p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-3 flex-shrink-0">
-                    <div class="text-xs text-gray-600">
-                        Menampilkan <strong id="reviewCountVisible" class="text-gray-900">0</strong> transaksi | 
-                        <strong id="reviewCountSelected" class="text-blue-700">0</strong> transaksi akan disimpan
+                <div class="bg-gray-50 dark:bg-slate-800/80 border-t border-gray-200 dark:border-slate-700 p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-3 flex-shrink-0">
+                    <div class="text-xs text-gray-600 dark:text-slate-300">
+                        Menampilkan <strong id="reviewCountVisible" class="text-gray-900 dark:text-white">0</strong> transaksi | 
+                        <strong id="reviewCountSelected" class="text-blue-700 dark:text-blue-400">0</strong> transaksi akan disimpan
                     </div>
 
                     <div class="flex items-center gap-2.5 w-full sm:w-auto">
-                        <button type="button" onclick="closeReviewModal()" class="flex-1 sm:flex-none px-4 py-2.5 bg-white border border-gray-200 hover:bg-gray-100 text-gray-700 rounded-xl text-xs sm:text-sm font-semibold transition-all">
+                        <button type="button" onclick="closeReviewModal()" class="flex-1 sm:flex-none px-4 py-2.5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-200 rounded-xl text-xs sm:text-sm font-semibold transition-all">
                             Batal
                         </button>
                         <button type="button" id="btnSaveImported" onclick="submitImportedTransactions()" class="flex-1 sm:flex-none px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2">
@@ -1050,20 +1050,20 @@
         <div class="flex items-center justify-center min-h-screen px-4 text-center">
             <div class="fixed inset-0 bg-slate-900/75 backdrop-blur-md transition-opacity"></div>
             
-            <div class="relative bg-white rounded-3xl p-8 max-w-sm w-full shadow-2xl border border-gray-100 text-center overflow-hidden">
+            <div class="relative bg-white dark:bg-slate-900 rounded-3xl p-8 max-w-sm w-full shadow-2xl border border-gray-100 dark:border-slate-700 text-center overflow-hidden">
                 <!-- Checkmark Success Animation -->
-                <div class="w-20 h-20 bg-green-100 text-green-600 rounded-full mx-auto flex items-center justify-center mb-5 animate-bounce shadow-lg shadow-green-100">
+                <div class="w-20 h-20 bg-green-100 dark:bg-emerald-900/40 text-green-600 dark:text-emerald-400 rounded-full mx-auto flex items-center justify-center mb-5 animate-bounce shadow-lg shadow-green-100 dark:shadow-none">
                     <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path>
                     </svg>
                 </div>
 
-                <h3 class="text-xl font-black text-gray-900 mb-1">Import Berhasil!</h3>
-                <p id="pdfImportSuccessMessage" class="text-xs text-gray-600 mb-4 leading-relaxed">
+                <h3 class="text-xl font-black text-gray-900 dark:text-white mb-1">Import Berhasil!</h3>
+                <p id="pdfImportSuccessMessage" class="text-xs text-gray-600 dark:text-slate-300 mb-4 leading-relaxed">
                     Transaksi telah berhasil dicatat ke dalam database.
                 </p>
 
-                <div class="inline-flex items-center gap-2 bg-blue-50 text-blue-700 px-3 py-1.5 rounded-full text-xs font-medium">
+                <div class="inline-flex items-center gap-2 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 px-3 py-1.5 rounded-full text-xs font-medium">
                     <svg class="animate-spin -ml-1 mr-1 h-3.5 w-3.5 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                         <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
@@ -1273,28 +1273,28 @@
             ['filterTabAll', 'filterTabIn', 'filterTabOut', 'filterTabDuplicate'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) {
-                    el.classList.remove('bg-white', 'text-gray-800', 'shadow-sm', 'bg-amber-100', 'text-amber-950');
-                    el.classList.add('text-gray-600');
+                    el.classList.remove('bg-white', 'dark:bg-slate-700', 'text-gray-800', 'dark:text-white', 'shadow-sm', 'bg-amber-100', 'dark:bg-amber-900/60', 'text-amber-950', 'dark:text-amber-100');
+                    el.classList.add('text-gray-600', 'dark:text-slate-300');
                 }
             });
 
             if (type === 'all') {
                 const el = document.getElementById('filterTabAll');
-                el.classList.add('bg-white', 'text-gray-800', 'shadow-sm');
-                el.classList.remove('text-gray-600');
+                el.classList.add('bg-white', 'dark:bg-slate-700', 'text-gray-800', 'dark:text-white', 'shadow-sm');
+                el.classList.remove('text-gray-600', 'dark:text-slate-300');
             } else if (type === 'Cash In') {
                 const el = document.getElementById('filterTabIn');
-                el.classList.add('bg-white', 'text-gray-800', 'shadow-sm');
-                el.classList.remove('text-gray-600');
+                el.classList.add('bg-white', 'dark:bg-slate-700', 'text-gray-800', 'dark:text-white', 'shadow-sm');
+                el.classList.remove('text-gray-600', 'dark:text-slate-300');
             } else if (type === 'Cash Out') {
                 const el = document.getElementById('filterTabOut');
-                el.classList.add('bg-white', 'text-gray-800', 'shadow-sm');
-                el.classList.remove('text-gray-600');
+                el.classList.add('bg-white', 'dark:bg-slate-700', 'text-gray-800', 'dark:text-white', 'shadow-sm');
+                el.classList.remove('text-gray-600', 'dark:text-slate-300');
             } else if (type === 'duplicate') {
                 const el = document.getElementById('filterTabDuplicate');
                 if (el) {
-                    el.classList.add('bg-amber-100', 'text-amber-950', 'shadow-sm');
-                    el.classList.remove('text-gray-600');
+                    el.classList.add('bg-amber-100', 'dark:bg-amber-900/60', 'text-amber-950', 'dark:text-amber-100', 'shadow-sm');
+                    el.classList.remove('text-gray-600', 'dark:text-slate-300');
                 }
             }
 
@@ -1407,18 +1407,31 @@
                     `<option value="${item.id}" ${item.id == row.budget_item_id ? 'selected' : ''}>${item.name}</option>`
                 ).join('');
 
-                const typeBadgeColor = row.type === 'Cash In' ? 'text-green-600 bg-green-50 border-green-200' : 'text-red-600 bg-red-50 border-red-200';
+                const typeBadgeColor = row.type === 'Cash In'
+                    ? 'text-green-600 dark:text-emerald-300 bg-green-50 dark:bg-emerald-950/70 border-green-200 dark:border-emerald-800/70'
+                    : 'text-red-600 dark:text-rose-300 bg-red-50 dark:bg-rose-950/70 border-red-200 dark:border-rose-800/70';
                 const isDup = Boolean(row.is_duplicate);
+                const isBatchDup = row.duplicate_type === 'batch';
                 const rowBgClass = isDup
-                    ? (row.is_selected ? 'bg-amber-50/50 hover:bg-amber-100/40 border-l-4 border-l-amber-400' : 'bg-amber-50/20 opacity-50')
-                    : (!row.is_selected ? 'opacity-40 bg-gray-50' : 'hover:bg-blue-50/40');
+                    ? (isBatchDup
+                        ? 'bg-sky-50/40 dark:bg-sky-950/35 hover:bg-sky-100/40 dark:hover:bg-sky-950/55 border-l-4 border-l-sky-400 dark:border-l-sky-500'
+                        : (row.is_selected ? 'bg-amber-50/50 dark:bg-amber-950/35 hover:bg-amber-100/40 dark:hover:bg-amber-950/55 border-l-4 border-l-amber-400 dark:border-l-amber-500' : 'bg-amber-50/20 dark:bg-amber-950/20 opacity-50'))
+                    : (!row.is_selected ? 'opacity-40 bg-gray-50 dark:bg-slate-900/40' : 'hover:bg-blue-50/40 dark:hover:bg-slate-800/60');
+
+                const dupBadgeLabel = isBatchDup
+                    ? 'ℹ️ Kembar di File Ini'
+                    : (row.duplicate_type === 'possible' ? '⚠️ Mirip (±2 Hari)' : '⚠️ Sudah Ada di DB');
+                const dupBadgeClass = isBatchDup
+                    ? 'bg-sky-100 dark:bg-sky-900/60 text-sky-900 dark:text-sky-200 border-sky-300 dark:border-sky-700'
+                    : 'bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700';
+                const dupTextClass = isBatchDup ? 'text-sky-800 dark:text-sky-300' : 'text-amber-800 dark:text-amber-300';
 
                 const duplicateInfoHtml = isDup ? `
                     <div class="flex items-center gap-1.5 mt-1">
-                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300" title="${escapeHtml(row.duplicate_reason || 'Terdeteksi serupa')}">
-                            ⚠️ Duplikat
+                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border ${dupBadgeClass}" title="${escapeHtml(row.duplicate_reason || 'Terdeteksi serupa')}">
+                            ${dupBadgeLabel}
                         </span>
-                        <span class="text-[10px] text-amber-800 truncate max-w-xs" title="${escapeHtml(row.duplicate_reason || '')}">
+                        <span class="text-[10px] ${dupTextClass} truncate max-w-xs" title="${escapeHtml(row.duplicate_reason || '')}">
                             ${escapeHtml(row.duplicate_reason || 'Sudah tercatat di rekening ini')}
                         </span>
                     </div>
@@ -1429,13 +1442,13 @@
                         <!-- Checkbox -->
                         <td class="p-2.5 text-center">
                             <input type="checkbox" onchange="updateRowField(${row.unique_id}, 'is_selected', this.checked)" ${row.is_selected ? 'checked' : ''}
-                                   class="rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer">
+                                   class="rounded border-gray-300 dark:border-slate-600 dark:bg-slate-800 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer">
                         </td>
 
                         <!-- Tanggal -->
                         <td class="p-2.5">
                             <input type="date" value="${row.transaction_date}" onchange="updateRowField(${row.unique_id}, 'transaction_date', this.value)"
-                                   class="w-full bg-white border border-gray-200 rounded-lg px-2 py-1 text-xs text-gray-800 font-medium focus:ring-1 focus:ring-blue-500 outline-none">
+                                   class="w-full bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs text-gray-800 dark:text-slate-100 font-medium focus:ring-1 focus:ring-blue-500 outline-none">
                         </td>
 
                         <!-- Tipe -->
@@ -1452,14 +1465,14 @@
                         <!-- Deskripsi -->
                         <td class="p-2.5">
                             <input type="text" value="${escapeHtml(row.description)}" onchange="updateRowField(${row.unique_id}, 'description', this.value)"
-                                   class="w-full bg-white border ${isDup ? 'border-amber-300' : 'border-gray-200'} rounded-lg px-2 py-1 text-xs text-gray-800 font-medium focus:ring-1 focus:ring-blue-500 outline-none">
+                                   class="w-full bg-white dark:bg-slate-800 border ${isDup ? (isBatchDup ? 'border-sky-300 dark:border-sky-700' : 'border-amber-300 dark:border-amber-700') : 'border-gray-200 dark:border-slate-700'} rounded-lg px-2 py-1 text-xs text-gray-800 dark:text-slate-100 font-medium focus:ring-1 focus:ring-blue-500 outline-none">
                             ${duplicateInfoHtml}
                         </td>
 
                         <!-- Kategori -->
                         <td class="p-2.5">
                             <select onchange="updateRowField(${row.unique_id}, 'category_id', this.value)"
-                                    class="w-full bg-white border border-gray-200 rounded-lg px-2 py-1 text-xs text-gray-800 focus:ring-1 focus:ring-blue-500 outline-none">
+                                    class="w-full bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs text-gray-800 dark:text-slate-100 focus:ring-1 focus:ring-blue-500 outline-none">
                                 <option value="">-- Tanpa Kategori --</option>
                                 ${categoryOptions}
                             </select>
@@ -1468,7 +1481,7 @@
                         <!-- Pos Anggaran -->
                         <td class="p-2.5">
                             <select onchange="updateRowField(${row.unique_id}, 'budget_item_id', this.value)"
-                                    class="w-full bg-white border border-gray-200 rounded-lg px-2 py-1 text-xs text-gray-800 focus:ring-1 focus:ring-blue-500 outline-none">
+                                    class="w-full bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs text-gray-800 dark:text-slate-100 focus:ring-1 focus:ring-blue-500 outline-none">
                                 <option value="">-- Tanpa Anggaran --</option>
                                 ${budgetItemOptions}
                             </select>
@@ -1477,18 +1490,18 @@
                         <!-- Nominal -->
                         <td class="p-2.5 text-right">
                             <input type="number" step="any" min="0" value="${row.amount}" onchange="updateRowField(${row.unique_id}, 'amount', parseFloat(this.value) || 0)"
-                                   class="w-full text-right bg-white border border-gray-200 rounded-lg px-2 py-1 text-xs font-bold text-gray-800 focus:ring-1 focus:ring-blue-500 outline-none">
+                                   class="w-full text-right bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-bold text-gray-800 dark:text-slate-100 focus:ring-1 focus:ring-blue-500 outline-none">
                         </td>
 
                         <!-- Saldo PDF -->
-                        <td class="p-2.5 text-right font-mono text-[11px] text-gray-500">
+                        <td class="p-2.5 text-right font-mono text-[11px] text-gray-500 dark:text-slate-400">
                             ${row.balance_formatted || '-'}
                         </td>
 
                         <!-- Delete Row Button -->
                         <td class="p-2.5 text-center">
                             <button type="button" onclick="deleteReviewRow(${row.unique_id})" title="Hapus baris ini dari daftar import"
-                                    class="w-7 h-7 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg inline-flex items-center justify-center transition-colors">
+                                    class="w-7 h-7 text-gray-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-950/50 rounded-lg inline-flex items-center justify-center transition-colors">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                                 </svg>
@@ -1556,7 +1569,7 @@
                         savings_id: window.selectedSavingId,
                         update_balance: shouldUpdateBalance,
                         final_balance: finalBalance,
-                        skip_duplicates: false,
+                        skip_duplicates: true,
                         transactions: selectedRows.map(r => ({
                             transaction_date: r.transaction_date,
                             type: r.type,

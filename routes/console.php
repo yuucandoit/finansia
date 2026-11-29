@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 Schedule::command('finance:process-recurring')->dailyAt('00:05');
 Schedule::command('telegram:send-reminders')->dailyAt('08:00');
+Schedule::command('telegram:send-month-end-digest')->dailyAt('19:00');

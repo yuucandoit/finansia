@@ -153,9 +153,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/backup/preview', [\App\Http\Controllers\BackupController::class, 'previewRestore'])->name('profile.backup.preview');
     Route::post('/backup/restore', [\App\Http\Controllers\BackupController::class, 'executeRestore'])->name('profile.backup.restore');
     Route::post('/profile/telegram/code', [\App\Http\Controllers\TelegramController::class, 'generateLinkCode'])->name('profile.telegram.code');
+    Route::patch('/profile/telegram/chat-id', [\App\Http\Controllers\TelegramController::class, 'updateChatId'])->name('profile.telegram.chat-id');
+    Route::post('/profile/telegram/test', [\App\Http\Controllers\TelegramController::class, 'sendTestMessage'])->name('profile.telegram.test');
     Route::patch('/profile/telegram/toggle', [\App\Http\Controllers\TelegramController::class, 'toggleNotifications'])->name('profile.telegram.toggle');
     Route::delete('/profile/telegram/unlink', [\App\Http\Controllers\TelegramController::class, 'unlink'])->name('profile.telegram.unlink');
     Route::patch('/profile/payday', [\App\Http\Controllers\PaydayController::class, 'update'])->name('profile.payday.update');
+    Route::patch('/profile/ai', [\App\Http\Controllers\AiSettingsController::class, 'update'])->name('profile.ai.update');
+    Route::post('/profile/ai/test', [\App\Http\Controllers\AiSettingsController::class, 'test'])->name('profile.ai.test');
+    Route::delete('/profile/ai', [\App\Http\Controllers\AiSettingsController::class, 'reset'])->name('profile.ai.reset');
 });
 
 Route::get('/notifikasi/feed', [NotificationController::class, 'feed'])
@@ -170,6 +175,7 @@ Route::middleware('auth')->group(function () {
 
 Route::middleware(['auth', 'verified'])->prefix('ai-chat')->group(function () {
     Route::post('/parse', [AiChatController::class, 'parse'])->name('ai.parse');
+    Route::post('/stream', [AiChatController::class, 'stream'])->name('ai.stream');
     Route::post('/parse-image', [AiChatController::class, 'parseImage'])->name('ai.parse_image');
     Route::post('/save', [AiChatController::class, 'save'])->name('ai.save');
     Route::post('/save-budget', [AiChatController::class, 'saveBudget'])->name('ai.save_budget');
