@@ -158,8 +158,8 @@ test('month-end digest command checks end-of-month window and sends complete dig
         }
         $text = (string) ($req['text'] ?? '');
         return str_contains($text, 'Daily Digest Akhir Bulan')
-            && str_contains($text, '/export')
-            && str_contains($text, '/anggaran')
+            && str_contains($text, 'e-statement')
+            && str_contains($text, 'anggaran')
             && str_contains($text, 'Disclaimer:');
     });
 });
@@ -231,4 +231,44 @@ test('telegram /start deep-link code links account and profile renders redirect 
             && $req['url'] === 'https://finansia.example.com/api/telegram/webhook'
             && $req['secret_token'] === 'sec-123';
     });
+});
+
+test('telegram bot responds naturally to greetings and conversational messages instead of nominal error', function () {
+    config()->set('services.telegram.bot_token', 'test-token-123');
+    config()->set('services.openrouter.api_key', '');
+    Http::fake([
+        'https://api.telegram.org/*' => Http::response(['ok' => true], 200),
+    ]);
+
+    $user = User::factory()->create([
+        'telegram_chat_id'               => '1127507979',
+        'telegram_notifications_enabled' => true,
+    ]);
+
+    $this->postJson(route('api.telegram.webhook'), [
+        'message' => [
+            'chat' => ['id' => 1127507979],
+            'text' => 'halo',
+        ],
+    ])
+        ->assertOk()
+        ->assertJsonPath('result.action', 'general_chat');
+
+    $this->postJson(route('api.telegram.webhook'), [
+        'message' => [
+            'chat' => ['id' => 1127507979],
+            'text' => 'menurutmu kondisi keuanganku gimana?',
+        ],
+    ])
+        ->assertOk()
+        ->assertJsonPath('result.action', 'financial_advice');
+
+    $this->postJson(route('api.telegram.webhook'), [
+        'message' => [
+            'chat' => ['id' => 1127507979],
+            'text' => 'tolong kirim e-statement bulan ini dong',
+        ],
+    ])
+        ->assertOk()
+        ->assertJsonPath('result.action', 'export_empty');
 });

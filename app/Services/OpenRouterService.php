@@ -61,7 +61,7 @@ Aturan Wajib:
 1. Kembalikan HANYA format JSON valid tanpa tanda markdown (tanpa ```json ... ```), tanpa teks pengantar.
 2. Skema JSON:
 {
-  "intent": "RECORD_TRANSACTION" | "RECORD_BUDGET" | "RECORD_FUTURE_PLAN" | "FINANCIAL_QUERY" | "FINANCIAL_ADVISOR" | "GENERAL_CHAT",
+  "intent": "RECORD_TRANSACTION" | "RECORD_BUDGET" | "RECORD_FUTURE_PLAN" | "EXPORT_ESTATEMENT" | "FINANCIAL_QUERY" | "FINANCIAL_ADVISOR" | "GENERAL_CHAT",
   "data": {
     "items": [
       // Jika RECORD_TRANSACTION:
@@ -83,7 +83,7 @@ Aturan Wajib:
         "year": integer_tahun (default {$currentYear})
       }
     ]
-  } | null,
+  } | {"month": integer_bulan, "year": integer_tahun} | null,
   "reply": "string (pesan balasan singkat dan ramah)"
 }
 
@@ -92,6 +92,7 @@ Aturan Wajib:
 - "RECORD_TRANSACTION" dengan "budget_name" terisi (Transaksi Terkait Anggaran): Jika user SUDAH melakukan transaksi (beli/bayar/jajan/belanja/makan/transfer) DAN menyebut transaksi ini masuk ke / memotong anggaran tertentu. Contoh: "beli makan siang 50rb masuk anggaran makan", "bayar listrik 300rb dari budget listrik", "jajan kopi 25rb pake pos jajan". Intent HARUS "RECORD_TRANSACTION" dan isi "budget_name" sesuai pos anggaran (cocokkan dengan Daftar Pos Anggaran Aktif jika ada).
 - "RECORD_TRANSACTION" dengan "budget_name": null (Pure Transaksi Biasa): Jika user mencatat transaksi biasa TANPA menyebut anggaran/budget sama sekali. Contoh: "makan ramen 45rb", "beli kopi 25k dan bensin 30k pake bca", "gaji masuk 5jt". Intent "RECORD_TRANSACTION" dan "budget_name": null.
 - "RECORD_FUTURE_PLAN": Jika user meminta dibuatkan rencana masa depan / proyek tabungan / daftar item beserta estimasi biaya & jadwal (contoh: "buatkan rencana rakit PC budget 15jt", "buat future plan nikah 100jt 6 bulan lagi"). Set "data": null.
+- "EXPORT_ESTATEMENT": Jika user meminta export, unduh, download, atau kirim e-statement / mutasi transaksi / laporan CSV (contoh: "minta export e-statement bulan ini", "kirim mutasi november 2026", "download laporan transaksi bulan lalu"). Isi "data": {"month": integer_bulan, "year": integer_tahun}.
 - "FINANCIAL_QUERY": Jika user bertanya angka spesifik tentang saldo, pengeluaran, sisa kas, perbandingan kategori, ATAU status anggaran bulanan (contoh: "bulan ini jajan makan udah habis berapa?", "sisa saldo berapa?"). Set "data": null.
 - "FINANCIAL_ADVISOR": Jika user meminta saran, konsultasi, evaluasi kesehatan finansial, strategi menabung, cara hemat, analisis keborosan, strategi pelunasan hutang/piutang, atau kelayakan target Future Plan. Set "data": null.
 - "GENERAL_CHAT": Jika sekadar menyapa atau ngobrol umum di luar pencatatan maupun konsultasi keuangan. Set "data": null.
@@ -108,7 +109,7 @@ PROMPT;
 
             if ($response && !isset($response['error'])) {
                 $parsed = $this->cleanAndParseJson($response);
-                if (!empty($parsed) && in_array($parsed['intent'] ?? '', ['RECORD_TRANSACTION', 'RECORD_BUDGET', 'RECORD_FUTURE_PLAN', 'FINANCIAL_QUERY', 'FINANCIAL_ADVISOR', 'GENERAL_CHAT'])) {
+                if (!empty($parsed) && in_array($parsed['intent'] ?? '', ['RECORD_TRANSACTION', 'RECORD_BUDGET', 'RECORD_FUTURE_PLAN', 'EXPORT_ESTATEMENT', 'FINANCIAL_QUERY', 'FINANCIAL_ADVISOR', 'GENERAL_CHAT'])) {
                     // Normalisasi struktur items jika model mengembalikan flat data
                     if (isset($parsed['data']) && is_array($parsed['data'])) {
                         if (!isset($parsed['data']['items'])) {
@@ -613,6 +614,16 @@ PROMPT;
                 'intent' => 'RECORD_FUTURE_PLAN',
                 'data'   => null,
                 'reply'  => 'Pembuatan Future Plan terdeteksi.',
+            ];
+        }
+
+        // 0b. Deteksi Permintaan Export E-Statement (EXPORT_ESTATEMENT)
+        if (preg_match('/\b(?:export|ekspor|kirim|minta|unduh|download|buatkan)\b.*\b(?:e-?statement|mutasi|laporan\s+transaksi|rekening\s+koran|csv)\b/i', $lowerMsg)) {
+            $targetDate = $this->detectMonthYearFromString($message);
+            return [
+                'intent' => 'EXPORT_ESTATEMENT',
+                'data'   => $targetDate,
+                'reply'  => 'Menyiapkan file e-statement Anda.',
             ];
         }
 

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Category;
 use App\Models\Saving;
 use App\Models\Transaction;
 use App\Models\User;
@@ -12,14 +13,17 @@ use Illuminate\Support\Facades\Log;
 class TelegramBotService
 {
     protected TelegramDigestService $digestService;
+    protected OpenRouterService $openRouterService;
 
     public function __construct(
         protected SmartRuleService $smartRuleService,
         protected NotificationService $notificationService,
         protected SpendingInsightService $spendingInsightService,
-        ?TelegramDigestService $digestService = null
+        ?TelegramDigestService $digestService = null,
+        ?OpenRouterService $openRouterService = null
     ) {
         $this->digestService = $digestService ?? app(TelegramDigestService::class);
+        $this->openRouterService = $openRouterService ?? app(OpenRouterService::class);
     }
 
     public function sendMessage(string $chatId, string $text): bool
@@ -126,16 +130,13 @@ class TelegramBotService
             $reply = "👋 *Selamat datang di Finansia Bot!*\n\n"
                 . "Cara menghubungkan akun:\n"
                 . "1. Buka menu *Profile* di web Finansia\n"
-                . "2. Klik *Buat Kode Tautan Telegram* atau isi *Telegram Chat ID* Anda (`{$chatId}`)\n"
-                . "3. Kirim perintah: `/link KODE_ANDA`\n\n"
-                . "*Perintah tersedia:*\n"
-                . "• `/saldo` — Cek total & rincian saldo rekening\n"
-                . "• `/ringkasan` — Cek arus kas & batas belanja harian\n"
-                . "• `/notifikasi` — Cek tagihan rutin, hutang & anggaran\n"
-                . "• `/export` — Export E-Statement CSV bulan ini (atau `/export 11 2026`)\n"
-                . "• `/anggaran` — Setup anggaran bulan berikutnya (`/anggaran salin` atau `/anggaran makan 1.5jt`)\n"
-                . "• `/analisa` — Analisa & financial advice berbasis data (+ disclaimer)\n"
-                . "• *Catat cepat*: cukup ketik misal `Kopi 28rb BCA` atau `Gaji masuk 5jt Mandiri`";
+                . "2. Isi *Telegram Chat ID* (`{$chatId}`) atau klik *Buka @finansia_finance_bot*\n\n"
+                . "*Cukup ketik pakai bahasa biasa, misalnya:*\n"
+                . "• `Kopi 28rb BCA` atau `Gaji masuk 5jt Mandiri` — catat transaksi\n"
+                . "• `Cek saldo & ringkasan bulan ini` — cek kondisi kas\n"
+                . "• `Minta export e-statement bulan ini` — unduh mutasi CSV\n"
+                . "• `Setup anggaran bulan depan makan 1.5jt, listrik 300rb` (atau `salin anggaran bulan ini ke bulan depan`)\n"
+                . "• `Analisa keuanganku bulan ini dong` — financial advice (+ disclaimer)";
 
             $this->sendMessage($chatId, $reply);
             return ['handled' => true, 'action' => 'help', 'reply' => $reply];
@@ -197,11 +198,8 @@ class TelegramBotService
             return ['handled' => true, 'action' => 'notifications', 'reply' => $reply];
         }
 
-        // 5b. Command /export atau /estatement (atau permintaan export e-statement via teks)
-        if (
-            preg_match('/^\/(export|estatement)\b(?:\s+(\d{1,2})[\/\-\s]+(\d{4})|\s+(\d{4})[\/\-](\d{1,2}))?/i', $text, $em)
-            || preg_match('/\b(export|kirim|minta|unduh|download)\s+(?:e-?statement|mutasi|laporan|csv)\b/i', $text)
-        ) {
+        // 5b. Command /export atau /estatement
+        if (preg_match('/^\/(export|estatement)\b(?:\s+(\d{1,2})[\/\-\s]+(\d{4})|\s+(\d{4})[\/\-](\d{1,2}))?/i', $text, $em)) {
             $month = null;
             $year = null;
             if (!empty($em[2]) && !empty($em[3])) {
@@ -258,14 +256,9 @@ class TelegramBotService
             ];
         }
 
-        // 5d. Command /analisa atau /advice (atau pertanyaan analisa keuangan bebas)
-        $isAdviceCmd = preg_match('/^\/(analisa|analisis|advice|saran)(?:\s+(.*))?$/is', $text, $advm);
-        $isFreeAdviceQuery = !$isAdviceCmd
-            && !$this->parseQuickMessage($text)
-            && preg_match('/\b(analisa|analisis|advice|saran|evaluasi|kondisi\s+keuangan\w*|gimana\s+keuangan\w*|boros|hemat|nabung|tabungan|budget|anggaran|saldo|digest)\b/i', $text);
-
-        if ($isAdviceCmd || $isFreeAdviceQuery) {
-            $question = $isAdviceCmd ? trim((string) ($advm[2] ?? '')) : $text;
+        // 5d. Command /analisa atau /advice
+        if (preg_match('/^\/(analisa|analisis|advice|saran)(?:\s+(.*))?$/is', $text, $advm)) {
+            $question = trim((string) ($advm[2] ?? ''));
             $reply = $this->digestService->generateFinancialAdvice($user, $question);
             $this->sendMessage($chatId, $reply);
             return [
@@ -275,8 +268,87 @@ class TelegramBotService
             ];
         }
 
-        // 6. Quick-Record Transaksi dari pesan bebas
-        return $this->handleQuickRecord($user, $chatId, $text);
+        // 6. Routing Pesan Bebas Sepenuhnya via AI Intent (tanpa daftar keyword hardcode)
+        return $this->handleNaturalMessageWithAi($user, $chatId, $text);
+    }
+
+    /**
+     * Proses pesan teks bebas menggunakan OpenRouterService (atau BYOK user) berdasarkan intent AI.
+     */
+    protected function handleNaturalMessageWithAi(User $user, string $chatId, string $text): array
+    {
+        $accountsList = Saving::where('user_id', $user->id)->pluck('name')->toArray();
+        $categoriesList = Category::forUser($user->id)->pluck('name')->toArray();
+
+        $parsed = $this->openRouterService
+            ->forUser($user)
+            ->parseMessage($text, $accountsList, $categoriesList);
+
+        $intent = $parsed['intent'] ?? 'GENERAL_CHAT';
+
+        if ($intent === 'EXPORT_ESTATEMENT') {
+            $month = isset($parsed['data']['month']) ? (int) $parsed['data']['month'] : null;
+            $year = isset($parsed['data']['year']) ? (int) $parsed['data']['year'] : null;
+            $export = $this->digestService->buildEStatementCsv($user, $month, $year);
+
+            if ($export['count'] === 0) {
+                $reply = "📄 Belum ada transaksi tercatat untuk periode *{$export['period_label']}*.";
+                $this->sendMessage($chatId, $reply);
+                return ['handled' => true, 'action' => 'export_empty', 'reply' => $reply];
+            }
+
+            $caption = "📄 *E-Statement Finansia — {$export['period_label']}*\n"
+                . "• Total Transaksi: {$export['count']}\n"
+                . "• Pemasukan: Rp " . number_format($export['total_in'], 0, ',', '.') . "\n"
+                . "• Pengeluaran: Rp " . number_format($export['total_out'], 0, ',', '.');
+
+            $this->sendDocument($chatId, $export['filename'], $export['csv'], $caption);
+            return [
+                'handled'  => true,
+                'action'   => 'export_estatement',
+                'filename' => $export['filename'],
+                'count'    => $export['count'],
+                'reply'    => $caption,
+            ];
+        }
+
+        if ($intent === 'RECORD_TRANSACTION' && !empty($parsed['data'])) {
+            return $this->handleQuickRecord($user, $chatId, $text);
+        }
+
+        if ($intent === 'RECORD_BUDGET' && !empty($parsed['data']['items'])) {
+            $res = $this->digestService->setupNextMonthBudget($user, $text);
+            $this->sendMessage($chatId, $res['message']);
+            return [
+                'handled' => true,
+                'action'  => $res['ok'] ? 'budget_setup' : 'budget_setup_failed',
+                'mode'    => $res['mode'],
+                'reply'   => $res['message'],
+            ];
+        }
+
+        if (in_array($intent, ['FINANCIAL_QUERY', 'FINANCIAL_ADVISOR'], true)) {
+            $reply = $this->digestService->generateFinancialAdvice($user, $text);
+            $this->sendMessage($chatId, $reply);
+            return [
+                'handled' => true,
+                'action'  => 'financial_advice',
+                'reply'   => $reply,
+            ];
+        }
+
+        // GENERAL_CHAT: balas natural dari AI (atau generate balasan percakapan)
+        $reply = trim((string) ($parsed['reply'] ?? ''));
+        if ($reply === '') {
+            $reply = $this->digestService->generateFinancialAdvice($user, $text);
+        }
+
+        $this->sendMessage($chatId, $reply);
+        return [
+            'handled' => true,
+            'action'  => 'general_chat',
+            'reply'   => $reply,
+        ];
     }
 
     /**

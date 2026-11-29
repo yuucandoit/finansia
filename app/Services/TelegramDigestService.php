@@ -241,10 +241,10 @@ class TelegramDigestService
         }
 
         $lines[] = "";
-        $lines[] = "⚡ *Aksi Cepat Tutup Bulan:*";
-        $lines[] = "• Ketik `/export` untuk mengunduh E-Statement CSV bulan {$monthLabel}";
-        $lines[] = "• Ketik `/anggaran salin` (atau `/anggaran makan 1.5jt, listrik 300rb`) untuk setup anggaran *{$nextMonthLabel}*";
-        $lines[] = "• Ketik `/analisa` atau tanya langsung di chat untuk konsultasi keuangan";
+        $lines[] = "💬 *Cukup balas di chat ini jika ingin:*";
+        $lines[] = "• *Export E-Statement*: ketik `minta e-statement bulan ini`";
+        $lines[] = "• *Setup Anggaran {$nextMonthLabel}*: ketik `salin anggaran bulan ini` atau `atur anggaran bulan depan makan 1.5jt, listrik 300rb`";
+        $lines[] = "• *Tanya & Analisa*: langsung tanyakan apa saja soal keuangan Anda";
         $lines[] = "";
         $lines[] = self::DISCLAIMER_TEXT;
 
