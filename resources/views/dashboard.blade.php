@@ -869,14 +869,18 @@
                     <div class="absolute inset-x-0 h-1 bg-gradient-to-r from-transparent via-blue-500 to-transparent shadow-[0_0_12px_rgba(59,130,246,0.9)] animate-scanner"></div>
                 </div>
 
-                <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-1.5">Mengekstrak Transaksi PDF...</h3>
-                <p class="text-xs text-gray-500 dark:text-slate-400 max-w-xs mx-auto mb-5 leading-relaxed">
-                    Parser Python sedang membaca halaman e-statement dan mendeteksi kolom tanggal, deskripsi, serta nominal.
+                <h3 id="pdfLoadingStageTitle" class="text-lg font-bold text-gray-900 dark:text-white mb-1">Mengunggah File PDF...</h3>
+                <p id="pdfLoadingStageDesc" class="text-xs text-gray-500 dark:text-slate-400 max-w-xs mx-auto mb-4 leading-relaxed">
+                    Mengirim dokumen e-statement ke server untuk diproses.
                 </p>
 
-                <!-- Animated Progress Indicator -->
-                <div class="w-full bg-gray-100 dark:bg-slate-800 rounded-full h-2 overflow-hidden mb-3">
-                    <div class="bg-gradient-to-r from-blue-500 to-indigo-600 h-2 rounded-full w-2/3 animate-pulse"></div>
+                <!-- Progress Percentage + Bar -->
+                <div class="flex items-center justify-between text-xs font-bold mb-1.5">
+                    <span id="pdfLoadingStageBadge" class="text-blue-600 dark:text-blue-400">Tahap 1/4</span>
+                    <span id="pdfLoadingPct" class="text-gray-900 dark:text-white tabular-nums">5%</span>
+                </div>
+                <div class="w-full bg-gray-100 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden mb-3">
+                    <div id="pdfLoadingBar" class="bg-gradient-to-r from-blue-500 to-indigo-600 h-2.5 rounded-full transition-all duration-300" style="width: 5%"></div>
                 </div>
 
                 <p class="text-[11px] text-gray-400 dark:text-slate-500 font-medium">Harap jangan menutup browser saat proses ekstraksi berlangsung.</p>
@@ -1169,25 +1173,79 @@
                 formData.append('password', password);
             }
 
+            const setPdfProgress = (pct, badge, title, desc) => {
+                const pctEl = document.getElementById('pdfLoadingPct');
+                const barEl = document.getElementById('pdfLoadingBar');
+                const badgeEl = document.getElementById('pdfLoadingStageBadge');
+                const titleEl = document.getElementById('pdfLoadingStageTitle');
+                const descEl = document.getElementById('pdfLoadingStageDesc');
+                if (pctEl) pctEl.textContent = `${pct}%`;
+                if (barEl) barEl.style.width = `${pct}%`;
+                if (badgeEl && badge) badgeEl.textContent = badge;
+                if (titleEl && title) titleEl.textContent = title;
+                if (descEl && desc) descEl.textContent = desc;
+            };
+
             // Tutup upload modal & buka loading modal
             closePdfImportModal();
+            setPdfProgress(5, 'Tahap 1/4', 'Mengunggah File PDF...', 'Mengirim dokumen e-statement ke server untuk diproses.');
             document.getElementById('pdfImportLoadingModal').classList.remove('hidden');
 
+            let pdfProgressTimer = null;
             try {
                 const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
-                const response = await fetch("{{ route('transaction.import_pdf') }}", {
-                    method: 'POST',
-                    headers: {
-                        'X-CSRF-TOKEN': csrfToken,
-                        'Accept': 'application/json',
-                    },
-                    body: formData,
+                const { ok, data: result } = await new Promise((resolve, reject) => {
+                    const xhr = new XMLHttpRequest();
+                    xhr.open('POST', "{{ route('transaction.import_pdf') }}", true);
+                    xhr.setRequestHeader('Accept', 'application/json');
+                    if (csrfToken) xhr.setRequestHeader('X-CSRF-TOKEN', csrfToken);
+
+                    let currentPct = 5;
+                    xhr.upload.onprogress = (ev) => {
+                        if (ev.lengthComputable) {
+                            const uploadPct = Math.max(5, Math.min(25, Math.round((ev.loaded / ev.total) * 25)));
+                            currentPct = uploadPct;
+                            setPdfProgress(uploadPct, 'Tahap 1/4', 'Mengunggah File PDF...', `Mengirim dokumen ke server (${uploadPct}%)...`);
+                        }
+                    };
+
+                    xhr.upload.onload = () => {
+                        currentPct = 30;
+                        setPdfProgress(30, 'Tahap 2/4', 'Membaca Halaman PDF...', 'Ekstraktor sedang memindai tabel & baris mutasi transaksi...');
+                        pdfProgressTimer = setInterval(() => {
+                            if (currentPct < 94) {
+                                currentPct += (currentPct < 65 ? 6 : 2);
+                                currentPct = Math.min(94, currentPct);
+                                if (currentPct < 55) {
+                                    setPdfProgress(currentPct, 'Tahap 2/4', 'Membaca Halaman PDF...', 'Ekstraktor sedang memindai tabel & baris mutasi transaksi...');
+                                } else if (currentPct < 80) {
+                                    setPdfProgress(currentPct, 'Tahap 3/4', 'Menormalisasi & Deteksi AI...', 'Mengklasifikasikan debit/kredit, nominal, dan tanggal mutasi...');
+                                } else {
+                                    setPdfProgress(currentPct, 'Tahap 4/4', 'Mendeteksi Duplikat & Kategori...', 'Memeriksa transaksi yang sudah tercatat di rekening Anda...');
+                                }
+                            }
+                        }, 500);
+                    };
+
+                    xhr.onload = () => {
+                        if (pdfProgressTimer) clearInterval(pdfProgressTimer);
+                        setPdfProgress(100, 'Selesai!', 'Ekstraksi Berhasil', 'Menyiapkan tabel verifikasi transaksi...');
+                        let parsed = {};
+                        try { parsed = JSON.parse(xhr.responseText || '{}'); } catch (_) {}
+                        resolve({ ok: xhr.status >= 200 && xhr.status < 300, data: parsed });
+                    };
+
+                    xhr.onerror = () => {
+                        if (pdfProgressTimer) clearInterval(pdfProgressTimer);
+                        reject(new Error('Network error'));
+                    };
+
+                    xhr.send(formData);
                 });
 
-                const result = await response.json();
                 document.getElementById('pdfImportLoadingModal').classList.add('hidden');
 
-                if (!response.ok || result.status !== 'success') {
+                if (!ok || result.status !== 'success') {
                     alert(result.message || 'Gagal mengekstrak PDF. Silakan periksa format file atau password.');
                     openPdfImportModal();
                     return;

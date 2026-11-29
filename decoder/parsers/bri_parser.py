@@ -15,7 +15,7 @@ def to_markdown_compat(doc, page_number: int) -> str:
         try:
             return doc.to_markdown(pages=[page_number])
         except Exception:
-            pass
+            passq
 
     try:
         import pymupdf4llm
@@ -141,7 +141,14 @@ class BriParser(BaseBankParser):
         period_year = self._extract_period_year(full_first_page)
 
         # -------------------------------------------------------------
-        # METODE 1: Ekstraksi Tabel Berstruktur (Markdown Tables)
+        # METODE 1A: Parser Blok Vertikal e-Statement BRImo (Deterministik lintas versi PyMuPDF)
+        # -------------------------------------------------------------
+        brimo_rows = self._parse_brimo_blocks(doc, period_year)
+        if brimo_rows:
+            return brimo_rows
+
+        # -------------------------------------------------------------
+        # METODE 1B: Ekstraksi Tabel Berstruktur (Markdown Tables)
         # -------------------------------------------------------------
         for page_idx, page in enumerate(doc, start=1):
             md = to_markdown_compat(doc, page.number)
@@ -206,13 +213,6 @@ class BriParser(BaseBankParser):
         # Jika metode tabel berhasil mendapatkan transaksi, kembalikan hasil
         if all_transactions:
             return all_transactions
-
-        # -------------------------------------------------------------
-        # METODE 1B: Parser Blok Vertikal e-Statement BRImo
-        # -------------------------------------------------------------
-        brimo_rows = self._parse_brimo_blocks(doc, period_year)
-        if brimo_rows:
-            return brimo_rows
 
         # -------------------------------------------------------------
         # METODE 2: Fallback Ekstraksi Text Line-by-Line Regex

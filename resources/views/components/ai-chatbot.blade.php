@@ -1292,34 +1292,99 @@
         const loadingId = 'ai-ocr-loading-' + Date.now();
         const loadingEl = document.createElement('div');
         loadingEl.id = loadingId;
-        loadingEl.className = 'flex items-center gap-2 text-xs text-gray-400 p-2 italic';
+        loadingEl.className = 'flex justify-start gap-2.5 items-start animate-fade-in';
         loadingEl.innerHTML = `
-            <span class="inline-block w-2 h-2 rounded-full bg-indigo-600 animate-bounce"></span>
-            <span class="inline-block w-2 h-2 rounded-full bg-indigo-600 animate-bounce [animation-delay:0.2s]"></span>
-            <span>AI sedang mendeteksi kategori gambar & nominal...</span>
+            <div class="w-7 h-7 rounded-xl bg-gradient-to-tr from-[#1b3252] to-[#2e5283] text-white flex items-center justify-center flex-shrink-0 text-xs shadow-xs mt-0.5">
+                <svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <circle cx="12" cy="12" r="9" class="opacity-25"></circle>
+                    <path d="M12 3a9 9 0 0 1 9 9" class="opacity-90"></path>
+                </svg>
+            </div>
+            <div class="bg-white text-gray-800 text-xs px-4 py-3 rounded-2xl rounded-tl-xs w-[82%] max-w-xs border border-gray-200/80 shadow-xs space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="ai-ocr-stage font-semibold text-[#1b3252]">Mengunggah gambar...</span>
+                    <span class="ai-ocr-pct font-extrabold text-indigo-600 tabular-nums">5%</span>
+                </div>
+                <div class="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                    <div class="ai-ocr-bar h-full bg-gradient-to-r from-blue-600 to-indigo-600 rounded-full transition-all duration-300" style="width: 5%"></div>
+                </div>
+                <p class="ai-ocr-sub text-[11px] text-gray-500">Menyiapkan file untuk pembacaan OCR lokal...</p>
+            </div>
         `;
         messageContainer.appendChild(loadingEl);
         messageContainer.scrollTop = messageContainer.scrollHeight;
 
+        const setOcrProgress = (pct, stageText, subText) => {
+            const pctEl = loadingEl.querySelector('.ai-ocr-pct');
+            const barEl = loadingEl.querySelector('.ai-ocr-bar');
+            const stageEl = loadingEl.querySelector('.ai-ocr-stage');
+            const subEl = loadingEl.querySelector('.ai-ocr-sub');
+            if (pctEl) pctEl.textContent = `${pct}%`;
+            if (barEl) barEl.style.width = `${pct}%`;
+            if (stageEl && stageText) stageEl.textContent = stageText;
+            if (subEl && subText) subEl.textContent = subText;
+        };
+
+        let progressTimer = null;
         try {
             const formData = new FormData();
             formData.append('image', file);
             if (caption) formData.append('caption', caption);
 
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-            const response = await fetch('/ai-chat/parse-image', {
-                method: 'POST',
-                headers: {
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken || ''
-                },
-                body: formData
+
+            const { ok, status, data: resData } = await new Promise((resolve, reject) => {
+                const xhr = new XMLHttpRequest();
+                xhr.open('POST', '/ai-chat/parse-image', true);
+                xhr.setRequestHeader('Accept', 'application/json');
+                if (csrfToken) xhr.setRequestHeader('X-CSRF-TOKEN', csrfToken);
+
+                let currentPct = 5;
+                xhr.upload.onprogress = (ev) => {
+                    if (ev.lengthComputable) {
+                        const uploadPct = Math.max(5, Math.min(30, Math.round((ev.loaded / ev.total) * 30)));
+                        currentPct = uploadPct;
+                        setOcrProgress(uploadPct, 'Mengunggah gambar...', `Mengirim gambar ke server (${uploadPct}%)...`);
+                    }
+                };
+
+                xhr.upload.onload = () => {
+                    currentPct = 35;
+                    setOcrProgress(35, 'Membaca teks (Tesseract OCR)...', 'Mengekstrak teks struk / mutasi secara lokal...');
+                    progressTimer = setInterval(() => {
+                        if (currentPct < 92) {
+                            currentPct += (currentPct < 60 ? 7 : 3);
+                            currentPct = Math.min(92, currentPct);
+                            if (currentPct < 60) {
+                                setOcrProgress(currentPct, 'Membaca teks (Tesseract OCR)...', 'Mengekstrak teks struk / mutasi secara lokal...');
+                            } else if (currentPct < 82) {
+                                setOcrProgress(currentPct, 'Menganalisa data dengan AI...', 'Mengidentifikasi nominal, tanggal, merchant, & kategori...');
+                            } else {
+                                setOcrProgress(currentPct, 'Menyusun detail transaksi...', 'Mencocokkan rekening tujuan & pos anggaran...');
+                            }
+                        }
+                    }, 450);
+                };
+
+                xhr.onload = () => {
+                    if (progressTimer) clearInterval(progressTimer);
+                    setOcrProgress(100, 'Selesai!', 'Menyiapkan hasil deteksi...');
+                    let parsed = {};
+                    try { parsed = JSON.parse(xhr.responseText || '{}'); } catch (_) {}
+                    resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, data: parsed });
+                };
+
+                xhr.onerror = () => {
+                    if (progressTimer) clearInterval(progressTimer);
+                    reject(new Error('Network error'));
+                };
+
+                xhr.send(formData);
             });
 
             document.getElementById(loadingId)?.remove();
 
-            if (response.ok) {
-                const resData = await response.json();
+            if (ok) {
                 if (resData.intent === 'RECORD_TRANSACTION' && resData.data) {
                     const badgeHtml = `<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 mb-1">🏷️ Kategori Terdeteksi: ${escapeHtml(resData.image_category_label || 'Dokumen Keuangan')}</div>`;
                     const badgeWrap = document.createElement('div');
@@ -1331,10 +1396,10 @@
                     renderBotTextReply(resData.reply || 'AI tidak dapat memproses gambar ini karena bukan termasuk kategori dokumen keuangan.', messageContainer);
                 }
             } else {
-                const errData = await response.json().catch(() => ({}));
-                renderBotTextReply(errData.message || 'Gagal memproses gambar. Pastikan format JPG/PNG/WEBP dan ukuran maksimal 5MB.', messageContainer);
+                renderBotTextReply(resData.reply || resData.message || 'Gagal memproses gambar. Pastikan format JPG/PNG/WEBP dan ukuran maksimal 5MB.', messageContainer);
             }
         } catch (err) {
+            if (progressTimer) clearInterval(progressTimer);
             document.getElementById(loadingId)?.remove();
             renderBotTextReply('Koneksi terputus saat mengunggah gambar.', messageContainer);
         }

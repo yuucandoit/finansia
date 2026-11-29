@@ -329,7 +329,7 @@ class AiChatController extends Controller
     /**
      * OCR & Klasifikasi Gambar Keuangan (Screenshot M-Banking, Foto Struk, Foto Slip Gaji).
      */
-    public function parseImage(Request $request, OpenRouterService $aiService, ImageCompressionService $imageCompressor): JsonResponse
+    public function parseImage(Request $request, OpenRouterService $aiService, ImageCompressionService $imageCompressor, \App\Services\LocalOcrService $localOcr): JsonResponse
     {
         $request->validate([
             'image'   => 'required|image|mimes:jpeg,png,jpg,webp',
@@ -356,29 +356,48 @@ class AiChatController extends Controller
         $categoriesList = $categories->pluck('name')->toArray();
 
         $imageFile = $request->file('image');
-        $beforeBytes = $imageFile->getSize();
-        
-        $dataUri = $imageCompressor->toCompressedDataUri($imageFile);
+        $caption = (string) $request->input('caption', '');
 
-        $base64Part = explode(',', $dataUri, 2)[1] ?? '';
-        $afterBytes = strlen(base64_decode($base64Part));
-        $savedPct = $beforeBytes > 0
-            ? round((1 - ($afterBytes / $beforeBytes)) * 100, 2)
-            : 0;
-        \Log::info('OCR Image Compression Check', [
-            'file'         => $imageFile->getClientOriginalName(),
-            'before_kb'    => round($beforeBytes / 1024, 2) . ' KB',
-            'after_kb'     => round($afterBytes / 1024, 2) . ' KB',
-            'data_uri_kb'  => round(strlen($dataUri) / 1024, 2) . ' KB',
-            'saved_pct'    => $savedPct . '%',
-        ]);
+        // Jalur cepat: ekstrak teks via Tesseract OCR lokal terlebih dahulu, lalu kirim teks saja ke AI (tanpa Vision).
+        $t0 = microtime(true);
+        $ocrText = $localOcr->extractText((string) $imageFile->getRealPath());
+        $tesseractMs = (int) round((microtime(true) - $t0) * 1000);
 
-        $ocrResult = $aiService->parseImageReceipt(
-            $dataUri,
-            $accountsList,
-            $categoriesList,
-            (string) $request->input('caption', '')
-        );
+        if ($ocrText !== null) {
+            $tAi = microtime(true);
+            $ocrResult = $aiService->forUser($user)->parseReceiptText($ocrText, $accountsList, $categoriesList, $caption);
+            $aiMs = (int) round((microtime(true) - $tAi) * 1000);
+
+            \Log::info('OCR Local Tesseract + AI Timing', [
+                'file'         => $imageFile->getClientOriginalName(),
+                'text_chars'   => mb_strlen($ocrText, 'UTF-8'),
+                'tesseract_ms' => $tesseractMs,
+                'ai_ms'        => $aiMs,
+            ]);
+        } else {
+            $beforeBytes = $imageFile->getSize();
+            $dataUri = $imageCompressor->toCompressedDataUri($imageFile);
+
+            $base64Part = explode(',', $dataUri, 2)[1] ?? '';
+            $afterBytes = strlen(base64_decode($base64Part));
+            $savedPct = $beforeBytes > 0
+                ? round((1 - ($afterBytes / $beforeBytes)) * 100, 2)
+                : 0;
+            \Log::info('OCR Image Compression Check', [
+                'file'         => $imageFile->getClientOriginalName(),
+                'before_kb'    => round($beforeBytes / 1024, 2) . ' KB',
+                'after_kb'     => round($afterBytes / 1024, 2) . ' KB',
+                'data_uri_kb'  => round(strlen($dataUri) / 1024, 2) . ' KB',
+                'saved_pct'    => $savedPct . '%',
+            ]);
+
+            $ocrResult = $aiService->forUser($user)->parseImageReceipt(
+                $dataUri,
+                $accountsList,
+                $categoriesList,
+                $caption
+            );
+        }
 
         $validCategories = ['mbanking_screenshot', 'receipt', 'payslip'];
         $detectedCat = $ocrResult['image_category'] ?? 'other';
@@ -846,7 +865,14 @@ class AiChatController extends Controller
                     : 'Memproses via OpenRouter Gratis...',
             ]);
 
-            $result = $aiService->parseMessage($userMessage, $accountsList, $categoriesList, $activeBudgetNames);
+            // Fast-path klasifikasi lokal: jika jelas berupa pertanyaan konsultasi/query (tanpa nominal pencatatan),
+            // langsung streaming jawaban tanpa menunggu 1 round-trip LLM tambahan untuk klasifikasi intent.
+            $localHint = $aiService->fallbackLocalParser($userMessage, $accountsList, $categoriesList);
+            if (in_array($localHint['intent'] ?? '', ['FINANCIAL_QUERY', 'FINANCIAL_ADVISOR'], true)) {
+                $result = $localHint;
+            } else {
+                $result = $aiService->parseMessage($userMessage, $accountsList, $categoriesList, $activeBudgetNames);
+            }
             $intent = $result['intent'] ?? 'GENERAL_CHAT';
 
             $trimmedLower = strtolower(trim($userMessage));

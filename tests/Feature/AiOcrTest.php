@@ -135,3 +135,54 @@ test('ai ocr rejects non financial image outside valid categories', function () 
 
     expect($response->json('reply'))->toContain('bukan termasuk kategori');
 });
+
+test('ai ocr uses fast local tesseract text extraction before falling back to vision', function () {
+    config()->set('services.openrouter.api_key', 'test-or-key');
+
+    $user = User::factory()->create();
+    Saving::create(['user_id' => $user->id, 'name' => 'BCA', 'account_number' => '111', 'current_balance' => 500000]);
+    Category::create(['user_id' => $user->id, 'name' => 'Belanja', 'type' => 'Cash Out']);
+
+    $localOcrMock = Mockery::mock(\App\Services\LocalOcrService::class);
+    $localOcrMock->shouldReceive('extractText')
+        ->once()
+        ->andReturn("INDOMARET KEMANG\nTOTAL RP 45.000\nBCA DEBIT");
+    $this->app->instance(\App\Services\LocalOcrService::class, $localOcrMock);
+
+    Http::fake([
+        'https://openrouter.ai/api/v1/chat/completions' => Http::response([
+            'choices' => [[
+                'message' => [
+                    'content' => json_encode([
+                        'is_valid'             => true,
+                        'image_category'       => 'receipt',
+                        'image_category_label' => 'Foto Struk',
+                        'items'                => [[
+                            'type'         => 'cash_out',
+                            'amount'       => 45000,
+                            'account_name' => 'BCA',
+                            'category'     => 'Belanja',
+                            'description'  => 'Belanja Indomaret',
+                            'date'         => now()->format('Y-m-d'),
+                        ]],
+                        'reply' => 'Terdeteksi Foto Struk Indomaret Rp 45.000.',
+                    ]),
+                ],
+            ]],
+        ], 200),
+    ]);
+
+    $image = UploadedFile::fake()->image('struk_indomaret.jpg', 300, 300);
+
+    $this->actingAs($user)
+        ->post('/ai-chat/parse-image', ['image' => $image])
+        ->assertOk()
+        ->assertJsonPath('intent', 'RECORD_TRANSACTION')
+        ->assertJsonPath('data.items.0.amount', 45000);
+
+    Http::assertSent(function ($req) {
+        $messages = $req['messages'] ?? [];
+        $userContent = $messages[1]['content'] ?? '';
+        return is_string($userContent) && str_contains($userContent, 'INDOMARET KEMANG');
+    });
+});

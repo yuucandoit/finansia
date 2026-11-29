@@ -18,35 +18,37 @@ def compress_image(input_path: Path, output_path: Path, jpg_quality: int = 85) -
         if max(img.size) > 1600:
             img.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
 
-            buf = io.BytesIO()
+        buf = io.BytesIO()
 
-            if ext in {".jpg", ".jpeg"}:
-                if img.mode in ("RGBA", "P", "LA"):
-                    img = img.convert("RGB")
+        if ext in {".jpg", ".jpeg"}:
+            if img.mode in ("RGBA", "P", "LA"):
+                img = img.convert("RGB")
 
-                img.save(
-                    buf,
-                    format="JPEG",
-                    quality=jpg_quality,
-                    optimize=True,
-                    progressive=True,
-                    subsampling=2,
-                )
+            img.save(
+                buf,
+                format="JPEG",
+                quality=jpg_quality,
+                optimize=True,
+                progressive=True,
+                subsampling=2,
+            )
 
-            elif ext == ".png":
-                img.save(
-                    buf,
-                    format="PNG",
-                    optimize=True,
-                    compress_level=9,
-                )
-            elif ext == ".webp":
-                img.save(
-                    buf,
-                    format="WEBP",
-                    quality=jpg_quality,
-                    method=6,
-                )
+        elif ext == ".png":
+            img.save(
+                buf,
+                format="PNG",
+                optimize=True,
+                compress_level=9,
+            )
+        elif ext == ".webp":
+            img.save(
+                buf,
+                format="WEBP",
+                quality=jpg_quality,
+                method=6,
+            )
+        else:
+            img.save(buf, format=img.format or "JPEG")
         
     compressed_bytes = buf.getvalue()
     compressed_size = len(compressed_bytes)

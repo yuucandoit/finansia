@@ -513,18 +513,19 @@ PROMPT;
             ? "Analisa gambar ini. Catatan tambahan pengguna: {$caption}"
             : "Analisa gambar ini dan ekstrak data transaksinya jika termasuk kategori dokumen keuangan.";
 
-        if (empty($this->apiKey)) {
+        if (!$this->hasAiCredentials()) {
             return [
                 'is_valid'             => false,
                 'image_category'       => 'other',
                 'image_category_label' => 'API Key Belum Tersedia',
                 'items'                => [],
-                'reply'                => 'Maaf, fitur OCR gambar membutuhkan koneksi OpenRouter Vision API yang aktif.',
+                'reply'                => 'Maaf, fitur OCR gambar membutuhkan koneksi OpenRouter Vision API atau pengaturan AI pribadi yang aktif.',
             ];
         }
 
-        $response = $this->callVisionApi($this->primaryModel, $systemPrompt, $userPrompt, $base64DataUri);
-        if (!$response || isset($response['error'])) {
+        $visionModel = config('services.openrouter.vision_model', env('OPENROUTER_VISION_MODEL', 'google/gemma-4-26b-a4b-it:free'));
+        $response = $this->callVisionApi($visionModel, $systemPrompt, $userPrompt, $base64DataUri);
+        if ((!$response || isset($response['error'])) && !($this->customUser?->hasCustomAiConfig())) {
             Log::warning('OpenRouter Vision primary model failed, switching to fallback.');
             $response = $this->callVisionApi($this->fallbackModel, $systemPrompt, $userPrompt, $base64DataUri);
         }
@@ -545,26 +546,120 @@ PROMPT;
         ];
     }
 
+    /**
+     * Ekstrak data transaksi dari teks hasil OCR lokal (Tesseract) menggunakan model teks biasa (tanpa Vision).
+     */
+    public function parseReceiptText(string $ocrText, array $userAccounts = [], array $userCategories = [], string $caption = ''): array
+    {
+        $accountsList = implode(', ', $userAccounts) ?: 'Tunai, Rekening Utama';
+        $categoriesList = implode(', ', $userCategories) ?: 'Makanan & Minuman, Transportasi, Belanja, Tagihan, Gaji, Lainnya';
+        $currentDate = now()->format('Y-m-d');
+
+        $systemPrompt = <<<PROMPT
+Anda adalah AI Ekstraktor Teks OCR Dokumen Keuangan untuk aplikasi Finansia.
+Tugas Anda: membaca teks hasil OCR dari gambar (Screenshot M-Banking / Foto Struk / Foto Slip Gaji) dan mengekstrak data transaksinya menjadi JSON.
+1. Tentukan apakah teks OCR tersebut merupakan salah satu dari 3 kategori VALID berikut DAN mengandung nominal uang yang jelas:
+   - "mbanking_screenshot" (Screenshot M-Banking / E-Wallet / QRIS / Bukti Transfer / Mutasi)
+   - "receipt" (Foto Struk Belanja / Kasir / Restoran / Nota Pembelian)
+   - "payslip" (Foto Slip Gaji / Bukti Pembayaran Penghasilan)
+2. Jika BUKAN dokumen keuangan yang valid atau tidak ada nominal transaksi:
+   Kembalikan JSON:
+   {
+     "is_valid": false,
+     "image_category": "other",
+     "image_category_label": "Bukan Dokumen Keuangan",
+     "items": [],
+     "reply": "Maaf, teks gambar tidak terdeteksi sebagai Screenshot M-Banking, Foto Struk, atau Foto Slip Gaji yang valid."
+   }
+3. Jika VALID:
+   - Tentukan "type": "cash_in" (slip gaji / transfer masuk) atau "cash_out" (struk belanja / QRIS bayar / transfer keluar).
+   - Ekstrak nominal total akhir ("amount" integer positif), deskripsi ringkas ("description", misal nama merchant/toko), tanggal transaksi ("date" YYYY-MM-DD, default {$currentDate}), rekening paling cocok dari [{$accountsList}], dan kategori paling cocok dari [{$categoriesList}].
+   - Balas HANYA JSON valid TANPA backtick markdown:
+   {
+     "is_valid": true,
+     "image_category": "mbanking_screenshot" | "receipt" | "payslip",
+     "image_category_label": "Screenshot M-Banking" | "Foto Struk" | "Foto Slip Gaji",
+     "items": [
+       {
+         "type": "cash_out" | "cash_in",
+         "amount": 125000,
+         "account_name": "string",
+         "category": "string",
+         "description": "string",
+         "date": "YYYY-MM-DD"
+       }
+     ],
+     "reply": "string (ringkasan singkat hasil deteksi)"
+   }
+PROMPT;
+
+        $userPrompt = "Teks hasil OCR:\n" . mb_substr($ocrText, 0, 6000);
+        if (trim($caption) !== '') {
+            $userPrompt .= "\n\nCatatan pengguna: " . trim($caption);
+        }
+
+        if ($this->hasAiCredentials()) {
+            $response = $this->callApi($this->primaryModel, $systemPrompt, $userPrompt, [], 0.1);
+            if ((!$response || isset($response['error'])) && !($this->customUser?->hasCustomAiConfig())) {
+                $response = $this->callApi($this->fallbackModel, $systemPrompt, $userPrompt, [], 0.1);
+            }
+
+            if ($response && !isset($response['error'])) {
+                $parsed = $this->cleanAndParseJson($response);
+                if (!empty($parsed) && array_key_exists('is_valid', $parsed)) {
+                    return $parsed;
+                }
+            }
+        }
+
+        return [
+            'is_valid'             => false,
+            'image_category'       => 'other',
+            'image_category_label' => 'Tidak Terdeteksi',
+            'items'                => [],
+            'reply'                => 'AI tidak dapat mengekstrak transaksi dari teks OCR gambar ini.',
+        ];
+    }
+
     protected function callVisionApi(string $model, string $systemPrompt, string $userText, string $base64DataUri): ?array
     {
         try {
+            $messages = [
+                ['role' => 'system', 'content' => $systemPrompt],
+                [
+                    'role'    => 'user',
+                    'content' => [
+                        ['type' => 'text', 'text' => $userText],
+                        ['type' => 'image_url', 'image_url' => ['url' => $base64DataUri]],
+                    ],
+                ],
+            ];
+
+            if ($this->customUser?->hasCustomAiConfig()) {
+                $content = app(CustomAiClientService::class)->chatCompletion($this->customUser, $messages, 0.1, 45);
+                if ($content !== null && $content !== '') {
+                    return [
+                        'choices' => [
+                            ['message' => ['content' => $content]],
+                        ],
+                    ];
+                }
+
+                return null;
+            }
+
+            if (empty($this->apiKey)) {
+                return null;
+            }
+
             $res = Http::withHeaders([
                 'Authorization' => 'Bearer ' . $this->apiKey,
                 'HTTP-Referer'  => config('app.url', 'http://localhost:8000'),
                 'X-Title'       => 'Finansia App',
                 'Content-Type'  => 'application/json',
             ])->timeout(25)->post('https://openrouter.ai/api/v1/chat/completions', [
-                'model'    => $model,
-                'messages' => [
-                    ['role' => 'system', 'content' => $systemPrompt],
-                    [
-                        'role'    => 'user',
-                        'content' => [
-                            ['type' => 'text', 'text' => $userText],
-                            ['type' => 'image_url', 'image_url' => ['url' => $base64DataUri]],
-                        ],
-                    ],
-                ],
+                'model'       => $model,
+                'messages'    => $messages,
                 'temperature' => 0.1,
             ]);
 

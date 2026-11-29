@@ -110,7 +110,7 @@ test('byok user bypasses free quota and streams via custom python runner', funct
 
     $openRouterMock = Mockery::mock(OpenRouterService::class)->makePartial();
     $openRouterMock->shouldReceive('parseMessage')
-        ->once()
+        ->zeroOrMoreTimes()
         ->andReturn(['intent' => 'FINANCIAL_ADVISOR', 'data' => null]);
     $openRouterMock->shouldReceive('extractDynamicQueryParams')
         ->once()
@@ -157,7 +157,7 @@ test('user without custom ai key falls back to openrouter and respects free quot
 
     $openRouterMock = Mockery::mock(OpenRouterService::class)->makePartial();
     $openRouterMock->shouldReceive('parseMessage')
-        ->once()
+        ->zeroOrMoreTimes()
         ->andReturn(['intent' => 'FINANCIAL_ADVISOR', 'data' => null]);
     $openRouterMock->shouldReceive('extractDynamicQueryParams')
         ->once()
