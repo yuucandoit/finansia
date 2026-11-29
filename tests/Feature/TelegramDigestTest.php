@@ -13,6 +13,10 @@ use Illuminate\Support\Facades\Http;
 
 uses(RefreshDatabase::class);
 
+beforeEach(function () {
+    config()->set('services.telegram.webhook_secret', '');
+});
+
 test('telegram bot exports e-statement csv document via /export command', function () {
     config()->set('services.telegram.bot_token', 'test-token-123');
     Http::fake([
@@ -187,4 +191,44 @@ test('user can setup telegram chat id in profile and send test message', functio
         ->assertSessionHas('telegram_status');
 
     Http::assertSent(fn ($req) => str_contains($req->url(), '/sendMessage') && $req['chat_id'] === '123456789');
+});
+
+test('telegram /start deep-link code links account and profile renders redirect link to bot', function () {
+    config()->set('services.telegram.bot_token', 'test-token-123');
+    config()->set('services.telegram.bot_username', 'finansia_finance_bot');
+    config()->set('services.telegram.webhook_secret', 'sec-123');
+
+    Http::fake([
+        'https://api.telegram.org/*' => Http::response(['ok' => true], 200),
+    ]);
+
+    $user = User::factory()->create([
+        'email_verified_at'  => now(),
+        'telegram_link_code' => 'FIN-DEEP99',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('profile.edit'))
+        ->assertOk()
+        ->assertSee('https://t.me/finansia_finance_bot?start=FIN-DEEP99', false);
+
+    $this->postJson(route('api.telegram.webhook'), [
+        'message' => [
+            'chat' => ['id' => 44556677],
+            'text' => '/start FIN-DEEP99',
+        ],
+    ], ['X-Telegram-Bot-Api-Secret-Token' => 'sec-123'])
+        ->assertOk()
+        ->assertJsonPath('result.action', 'linked');
+
+    expect($user->fresh()->telegram_chat_id)->toBe('44556677');
+
+    $this->artisan('telegram:set-webhook', ['url' => 'https://finansia.example.com'])
+        ->assertExitCode(0);
+
+    Http::assertSent(function ($req) {
+        return str_contains($req->url(), '/setWebhook')
+            && $req['url'] === 'https://finansia.example.com/api/telegram/webhook'
+            && $req['secret_token'] === 'sec-123';
+    });
 });

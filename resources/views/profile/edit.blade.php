@@ -211,16 +211,29 @@
 
             <div class="p-4 sm:p-8 bg-white shadow sm:rounded-lg" id="telegram-settings">
                 <div class="max-w-xl space-y-4">
-                    <div class="flex items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <h3 class="text-lg font-medium text-gray-900">Telegram Bot Copilot</h3>
                             <p class="text-sm text-gray-600">Setup Telegram Chat ID Anda untuk catat transaksi cepat, daily digest akhir bulan, export e-statement, setup anggaran, &amp; financial advice.</p>
                         </div>
-                        @if(auth()->user()->telegram_chat_id)
-                            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">Terhubung</span>
-                        @else
-                            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-600">Belum Terhubung</span>
-                        @endif
+                        <div class="flex items-center gap-2">
+                            @php
+                                $botUsername = ltrim((string) config('services.telegram.bot_username', 'finansia_finance_bot'), '@');
+                                $botDeepLink = auth()->user()->telegram_link_code
+                                    ? "https://t.me/{$botUsername}?start=" . auth()->user()->telegram_link_code
+                                    : "https://t.me/{$botUsername}";
+                            @endphp
+                            <a href="{{ $botDeepLink }}" target="_blank" rel="noopener noreferrer"
+                               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 transition">
+                                <span>Buka @{{ $botUsername }}</span>
+                                <span aria-hidden="true">↗</span>
+                            </a>
+                            @if(auth()->user()->telegram_chat_id)
+                                <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">Terhubung</span>
+                            @else
+                                <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-600">Belum Terhubung</span>
+                            @endif
+                        </div>
                     </div>
 
                     @if(session('telegram_status'))

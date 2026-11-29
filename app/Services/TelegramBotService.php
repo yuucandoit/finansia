@@ -92,28 +92,8 @@ class TelegramBotService
             return ['handled' => false, 'reply' => null];
         }
 
-        // 1. Command /start atau /help
-        if (preg_match('/^\/(start|help)\b/i', $text)) {
-            $reply = "👋 *Selamat datang di Finansia Bot!*\n\n"
-                . "Cara menghubungkan akun:\n"
-                . "1. Buka menu *Profile* di web Finansia\n"
-                . "2. Klik *Buat Kode Tautan Telegram*\n"
-                . "3. Kirim perintah: `/link KODE_ANDA`\n\n"
-                . "*Perintah tersedia:*\n"
-                . "• `/saldo` — Cek total & rincian saldo rekening\n"
-                . "• `/ringkasan` — Cek arus kas & batas belanja harian\n"
-                . "• `/notifikasi` — Cek tagihan rutin, hutang & anggaran\n"
-                . "• `/export` — Export E-Statement CSV bulan ini (atau `/export 11 2026`)\n"
-                . "• `/anggaran` — Setup anggaran bulan berikutnya (`/anggaran salin` atau `/anggaran makan 1.5jt`)\n"
-                . "• `/analisa` — Analisa & financial advice berbasis data (+ disclaimer)\n"
-                . "• *Catat cepat*: cukup ketik misal `Kopi 28rb BCA` atau `Gaji masuk 5jt Mandiri`";
-
-            $this->sendMessage($chatId, $reply);
-            return ['handled' => true, 'action' => 'help', 'reply' => $reply];
-        }
-
-        // 2. Command /link <CODE>
-        if (preg_match('/^\/link\s+([A-Za-z0-9\-]+)/i', $text, $m)) {
+        // 1. Command /start <CODE> (dari redirect ?start=CODE) atau /link <CODE>
+        if (preg_match('/^\/(?:start|link)\s+([A-Za-z0-9\-]+)/i', $text, $m)) {
             $code = strtoupper(trim($m[1]));
             $user = User::where('telegram_link_code', $code)->first();
 
@@ -135,10 +115,30 @@ class TelegramBotService
             ]);
 
             $reply = "✅ Berhasil terhubung dengan akun *{$user->name}*!\n\n"
-                . "Sekarang Anda bisa langsung catat transaksi lewat chat (contoh: `Makan siang 35rb`) atau ketik `/saldo` & `/ringkasan`.";
+                . "Sekarang Anda bisa langsung catat transaksi lewat chat (contoh: `Makan siang 35rb`), `/export`, `/anggaran salin`, `/analisa`, atau `/saldo`.";
 
             $this->sendMessage($chatId, $reply);
             return ['handled' => true, 'action' => 'linked', 'user_id' => $user->id, 'reply' => $reply];
+        }
+
+        // 2. Command /start atau /help (tanpa kode)
+        if (preg_match('/^\/(start|help)\b/i', $text)) {
+            $reply = "👋 *Selamat datang di Finansia Bot!*\n\n"
+                . "Cara menghubungkan akun:\n"
+                . "1. Buka menu *Profile* di web Finansia\n"
+                . "2. Klik *Buat Kode Tautan Telegram* atau isi *Telegram Chat ID* Anda (`{$chatId}`)\n"
+                . "3. Kirim perintah: `/link KODE_ANDA`\n\n"
+                . "*Perintah tersedia:*\n"
+                . "• `/saldo` — Cek total & rincian saldo rekening\n"
+                . "• `/ringkasan` — Cek arus kas & batas belanja harian\n"
+                . "• `/notifikasi` — Cek tagihan rutin, hutang & anggaran\n"
+                . "• `/export` — Export E-Statement CSV bulan ini (atau `/export 11 2026`)\n"
+                . "• `/anggaran` — Setup anggaran bulan berikutnya (`/anggaran salin` atau `/anggaran makan 1.5jt`)\n"
+                . "• `/analisa` — Analisa & financial advice berbasis data (+ disclaimer)\n"
+                . "• *Catat cepat*: cukup ketik misal `Kopi 28rb BCA` atau `Gaji masuk 5jt Mandiri`";
+
+            $this->sendMessage($chatId, $reply);
+            return ['handled' => true, 'action' => 'help', 'reply' => $reply];
         }
 
         // Cari user yang sudah terhubung
