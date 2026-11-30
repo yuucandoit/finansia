@@ -387,6 +387,102 @@ class SavingController extends Controller
         $categories = \App\Models\Category::forUser(Auth::id())->orderBy('name')->get();
         $allUserSavings = Saving::where('user_id', Auth::id())->orderBy('name')->get();
 
+        // 6. Data Chart "Lacak Uangnya Kemana Aja" (Per Tahun & Bulanan Tahun Terpilih per Kategori)
+        $allSavingOutflows = Transaction::with('category')
+            ->where('savings_id', $saving->id)
+            ->orderBy('transaction_date')
+            ->get()
+            ->filter(fn (Transaction $tx) => $tx->balanceEffect() < 0);
+
+        $resolveOutflowCategory = function (Transaction $tx): string {
+            if ($tx->category && $tx->category->name) {
+                return $tx->category->name;
+            }
+            if ($tx->type === 'Transfer') {
+                return 'Transfer Keluar';
+            }
+            if ($tx->type === 'Tabungan') {
+                return 'Alokasi Tabungan';
+            }
+            return 'Lainnya';
+        };
+
+        $buildStackedSeries = function ($txCollection, array $labels, callable $bucketResolver) use ($resolveOutflowCategory): array {
+            $categoryTotals = [];
+            $bucketTotals = [];
+
+            foreach ($txCollection as $tx) {
+                $bucket = (string) $bucketResolver($tx);
+                $catName = $resolveOutflowCategory($tx);
+                $amt = (float) $tx->amount + (float) ($tx->fee ?? 0);
+
+                $categoryTotals[$catName] = ($categoryTotals[$catName] ?? 0) + $amt;
+                $bucketTotals[$bucket][$catName] = ($bucketTotals[$bucket][$catName] ?? 0) + $amt;
+            }
+
+            arsort($categoryTotals);
+            $topCats = array_slice(array_keys($categoryTotals), 0, 6);
+            $hasOthers = count($categoryTotals) > 6;
+
+            $seriesCats = $hasOthers ? array_merge($topCats, ['Lainnya (Gabungan)']) : $topCats;
+            $datasets = [];
+
+            foreach ($seriesCats as $cat) {
+                $data = [];
+                foreach ($labels as $lbl) {
+                    if ($cat === 'Lainnya (Gabungan)') {
+                        $sumOther = 0.0;
+                        foreach (($bucketTotals[$lbl] ?? []) as $cName => $val) {
+                            if (!in_array($cName, $topCats, true)) {
+                                $sumOther += $val;
+                            }
+                        }
+                        $data[] = round($sumOther, 0);
+                    } else {
+                        $data[] = round($bucketTotals[$lbl][$cat] ?? 0.0, 0);
+                    }
+                }
+                $datasets[] = [
+                    'label' => $cat,
+                    'data'  => $data,
+                ];
+            }
+
+            return [
+                'labels'   => array_values($labels),
+                'datasets' => $datasets,
+            ];
+        };
+
+        $yearlyLabels = $years->sort()->values()->map(fn ($y) => (string) $y)->toArray();
+        if (empty($yearlyLabels)) {
+            $yearlyLabels = [(string) $year];
+        }
+        $yearlyChart = $buildStackedSeries(
+            $allSavingOutflows,
+            $yearlyLabels,
+            fn (Transaction $tx) => \Carbon\Carbon::parse($tx->transaction_date)->format('Y')
+        );
+
+        $shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        $selectedYearOutflows = $allSavingOutflows->filter(
+            fn (Transaction $tx) => (int) \Carbon\Carbon::parse($tx->transaction_date)->format('Y') === $year
+        );
+        $monthlyChart = $buildStackedSeries(
+            $selectedYearOutflows,
+            $shortMonths,
+            function (Transaction $tx) use ($shortMonths) {
+                $m = (int) \Carbon\Carbon::parse($tx->transaction_date)->format('n');
+                return $shortMonths[$m - 1] ?? 'Jan';
+            }
+        );
+
+        $outflowTrackingChart = [
+            'selected_year' => $year,
+            'yearly'        => $yearlyChart,
+            'monthly'       => $monthlyChart,
+        ];
+
         return view('saving_detail', compact(
             'saving',
             'yearly_income',
@@ -418,6 +514,7 @@ class SavingController extends Controller
             'topExpenses',
             'frequentExpenses',
             'outflowAllocation',
+            'outflowTrackingChart',
             'categories',
             'allUserSavings'
         ));

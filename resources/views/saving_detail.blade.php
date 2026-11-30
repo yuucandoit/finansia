@@ -315,9 +315,9 @@
         <!-- SECTION ANALITIK: "UANGNYA KEMANA AJA?"                             -->
         <!-- =================================================================== -->
         <div class="bg-white rounded-3xl border border-gray-100 shadow-sm p-5 sm:p-6 space-y-6">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-gray-100 pb-4">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-gray-100 pb-4">
                 <div>
-                    <h2 class="text-lg sm:text-xl font-bold text-gray-900 flex items-center gap-2">
+                    <h2 class="text-lg sm:text-xl font-bold text-gray-900 flex items-center gap-2 flex-wrap">
                         <span>💸 Lacak Uangnya Kemana Aja</span>
                         <span class="text-xs font-semibold px-2.5 py-0.5 bg-rose-50 text-rose-700 rounded-full border border-rose-200">
                             {{ $periodLabel }}
@@ -327,7 +327,48 @@
                         Peta distribusi pengeluaran, alokasi arus keluar, dan pos yang paling banyak menguras saldo rekening ini.
                     </p>
                 </div>
+
+                <!-- Quick Filter Tahun untuk Lacak Uangnya Kemana Aja -->
+                <form method="GET" action="{{ route('saving.detail', $saving->id) }}" class="flex items-center gap-2 shrink-0">
+                    <input type="hidden" name="period" value="yearly">
+                    <label for="track-year-select" class="text-xs font-semibold text-gray-500">Tahun:</label>
+                    <select id="track-year-select" name="year" onchange="this.form.submit()"
+                            class="text-xs font-bold rounded-xl border border-gray-200 bg-gray-50 text-gray-800 px-3 py-1.5 focus:ring-2 focus:ring-indigo-500 outline-none">
+                        @foreach($years as $y)
+                            <option value="{{ $y }}" {{ (int) $y === (int) $year ? 'selected' : '' }}>{{ $y }}</option>
+                        @endforeach
+                    </select>
+                </form>
             </div>
+
+            <!-- Chart Distribusi Pengeluaran Per Tahun & Per Bulan -->
+            @if(!empty($outflowTrackingChart['yearly']['datasets']) || !empty($outflowTrackingChart['monthly']['datasets']))
+                <div class="bg-gray-50/70 rounded-2xl border border-gray-100 p-4 space-y-3">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm font-bold text-gray-800 uppercase tracking-wider">
+                                📈 Grafik Aliran Uang Keluar per Kategori
+                            </h3>
+                            <p class="text-[11px] text-gray-500">
+                                Lihat ke mana saja uang keluar dari rekening ini secara bulanan ({{ $year }}) atau perbandingan antar tahun.
+                            </p>
+                        </div>
+                        <div class="inline-flex rounded-xl bg-gray-200/70 p-0.5 text-xs font-semibold self-start sm:self-auto">
+                            <button type="button" id="btnOutflowMonthly" onclick="switchOutflowChartMode('monthly')"
+                                    class="px-3 py-1.5 rounded-lg bg-white text-gray-800 shadow-sm transition-all">
+                                Bulanan ({{ $year }})
+                            </button>
+                            <button type="button" id="btnOutflowYearly" onclick="switchOutflowChartMode('yearly')"
+                                    class="px-3 py-1.5 rounded-lg text-gray-600 hover:text-gray-800 transition-all">
+                                Per Tahun (Semua)
+                            </button>
+                        </div>
+                    </div>
+                    <div class="relative h-64 sm:h-72 w-full">
+                        <canvas id="outflowTrackingBarChart"></canvas>
+                    </div>
+                </div>
+            @endif
 
             @if($periodSpending > 0)
                 <!-- Baris 1: Alokasi Jenis Uang Keluar (4 Kotak Kecil) -->
@@ -930,6 +971,94 @@
             });
         }
     });
+
+    // Stacked Bar Chart: Lacak Uangnya Kemana Aja (Bulanan & Per Tahun)
+    (function() {
+        const trackingData = @json($outflowTrackingChart);
+        const canvas = document.getElementById('outflowTrackingBarChart');
+        if (!canvas || !trackingData) return;
+
+        const palette = ['#4F46E5', '#E11D48', '#F59E0B', '#10B981', '#3B82F6', '#8B5CF6', '#64748B'];
+        let chartInstance = null;
+
+        function buildConfig(mode) {
+            const src = trackingData[mode] || { labels: [], datasets: [] };
+            return {
+                type: 'bar',
+                data: {
+                    labels: src.labels,
+                    datasets: (src.datasets || []).map((ds, idx) => ({
+                        label: ds.label,
+                        data: ds.data,
+                        backgroundColor: palette[idx % palette.length],
+                        borderRadius: 4,
+                        maxBarThickness: 42,
+                    }))
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        x: { stacked: true, grid: { display: false } },
+                        y: {
+                            stacked: true,
+                            ticks: {
+                                callback: function(val) {
+                                    if (val >= 1000000) return 'Rp ' + (val / 1000000).toFixed(1).replace(/\.0$/, '') + 'jt';
+                                    if (val >= 1000) return 'Rp ' + Math.round(val / 1000) + 'rb';
+                                    return 'Rp ' + val;
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { boxWidth: 12, font: { size: 11 } }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(ctx) {
+                                    const v = Number(ctx.raw || 0);
+                                    if (v <= 0) return null;
+                                    return ctx.dataset.label + ': Rp ' + v.toLocaleString('id-ID');
+                                },
+                                footer: function(items) {
+                                    const sum = items.reduce((acc, it) => acc + Number(it.raw || 0), 0);
+                                    return 'Total: Rp ' + sum.toLocaleString('id-ID');
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+        }
+
+        window.switchOutflowChartMode = function(mode) {
+            const btnM = document.getElementById('btnOutflowMonthly');
+            const btnY = document.getElementById('btnOutflowYearly');
+            if (btnM && btnY) {
+                if (mode === 'monthly') {
+                    btnM.classList.add('bg-white', 'text-gray-800', 'shadow-sm');
+                    btnM.classList.remove('text-gray-600');
+                    btnY.classList.remove('bg-white', 'text-gray-800', 'shadow-sm');
+                    btnY.classList.add('text-gray-600');
+                } else {
+                    btnY.classList.add('bg-white', 'text-gray-800', 'shadow-sm');
+                    btnY.classList.remove('text-gray-600');
+                    btnM.classList.remove('bg-white', 'text-gray-800', 'shadow-sm');
+                    btnM.classList.add('text-gray-600');
+                }
+            }
+            if (chartInstance) {
+                chartInstance.destroy();
+            }
+            chartInstance = new Chart(canvas.getContext('2d'), buildConfig(mode));
+        };
+
+        window.switchOutflowChartMode('monthly');
+    })();
 
     // Trend Saldo Tahunan
     (function() {
