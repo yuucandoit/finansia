@@ -315,7 +315,7 @@
         <!-- SECTION ANALITIK: "UANGNYA KEMANA AJA?"                             -->
         <!-- =================================================================== -->
         <div class="bg-white rounded-3xl border border-gray-100 shadow-sm p-5 sm:p-6 space-y-6">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-gray-100 pb-4">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-gray-100 pb-4">
                 <div>
                     <h2 class="text-lg sm:text-xl font-bold text-gray-900 flex items-center gap-2 flex-wrap">
                         <span>💸 Lacak Uangnya Kemana Aja</span>
@@ -324,43 +324,35 @@
                         </span>
                     </h2>
                     <p class="text-xs sm:text-sm text-gray-500 mt-0.5">
-                        Peta distribusi pengeluaran, alokasi arus keluar, dan pos yang paling banyak menguras saldo rekening ini.
+                        Peta distribusi aliran uang masuk &amp; keluar pada periode terpilih, serta pos yang paling banyak memengaruhi saldo rekening ini.
                     </p>
                 </div>
-
-                <!-- Quick Filter Tahun untuk Lacak Uangnya Kemana Aja -->
-                <form method="GET" action="{{ route('saving.detail', $saving->id) }}" class="flex items-center gap-2 shrink-0">
-                    <input type="hidden" name="period" value="yearly">
-                    <label for="track-year-select" class="text-xs font-semibold text-gray-500">Tahun:</label>
-                    <select id="track-year-select" name="year" onchange="this.form.submit()"
-                            class="text-xs font-bold rounded-xl border border-gray-200 bg-gray-50 text-gray-800 px-3 py-1.5 focus:ring-2 focus:ring-indigo-500 outline-none">
-                        @foreach($years as $y)
-                            <option value="{{ $y }}" {{ (int) $y === (int) $year ? 'selected' : '' }}>{{ $y }}</option>
-                        @endforeach
-                    </select>
-                </form>
             </div>
 
-            <!-- Chart Distribusi Pengeluaran Per Tahun & Per Bulan -->
-            @if(!empty($outflowTrackingChart['yearly']['datasets']) || !empty($outflowTrackingChart['monthly']['datasets']))
+            <!-- Chart Distribusi Cash Out, Cash In & Perbandingan Mengikuti Filter Aktif -->
+            @if(!empty($outflowTrackingChart['cash_out']['datasets']) || !empty($outflowTrackingChart['cash_in']['datasets']))
                 <div class="bg-gray-50/70 rounded-2xl border border-gray-100 p-4 space-y-3">
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                         <div>
                             <h3 class="text-sm font-bold text-gray-800 uppercase tracking-wider">
-                                📈 Grafik Aliran Uang Keluar per Kategori
+                                📈 Grafik Aliran Cash In &amp; Cash Out ({{ $periodLabel }})
                             </h3>
                             <p class="text-[11px] text-gray-500">
-                                Lihat ke mana saja uang keluar dari rekening ini secara bulanan ({{ $year }}) atau perbandingan antar tahun.
+                                Mengikuti filter periode aktif di atas — lihat distribusi uang keluar, uang masuk per kategori, atau perbandingannya.
                             </p>
                         </div>
-                        <div class="inline-flex rounded-xl bg-gray-200/70 p-0.5 text-xs font-semibold self-start sm:self-auto">
-                            <button type="button" id="btnOutflowMonthly" onclick="switchOutflowChartMode('monthly')"
+                        <div class="inline-flex flex-wrap rounded-xl bg-gray-200/70 p-0.5 text-xs font-semibold self-start sm:self-auto">
+                            <button type="button" id="btnTrackCashOut" onclick="switchOutflowChartMode('cash_out')"
                                     class="px-3 py-1.5 rounded-lg bg-white text-gray-800 shadow-sm transition-all">
-                                Bulanan ({{ $year }})
+                                Cash Out
                             </button>
-                            <button type="button" id="btnOutflowYearly" onclick="switchOutflowChartMode('yearly')"
+                            <button type="button" id="btnTrackCashIn" onclick="switchOutflowChartMode('cash_in')"
                                     class="px-3 py-1.5 rounded-lg text-gray-600 hover:text-gray-800 transition-all">
-                                Per Tahun (Semua)
+                                Cash In
+                            </button>
+                            <button type="button" id="btnTrackComparison" onclick="switchOutflowChartMode('comparison')"
+                                    class="px-3 py-1.5 rounded-lg text-gray-600 hover:text-gray-800 transition-all">
+                                Cash In vs Out
                             </button>
                         </div>
                     </div>
@@ -445,8 +437,8 @@
                         </div>
                     </div>
 
-                    <!-- Kanan (5 Kolom): Top 5 Pengeluaran Terbesar & Pos Paling Sering -->
-                    <div class="lg:col-span-5 space-y-5">
+                    <!-- Kanan (5 Kolom): Top 5 Pengeluaran Terbesar -->
+                    <div class="lg:col-span-5">
                         <!-- Top 5 Pengeluaran Terbesar -->
                         <div>
                             <h3 class="text-sm font-bold text-gray-800 uppercase tracking-wider mb-3">
@@ -473,30 +465,32 @@
                                 @endforeach
                             </div>
                         </div>
-
-                        <!-- Pos Paling Sering Muncul -->
-                        <div>
-                            <h3 class="text-sm font-bold text-gray-800 uppercase tracking-wider mb-3">
-                                🔄 Pengeluaran Paling Sering Berulang
-                            </h3>
-                            <div class="space-y-2">
-                                @foreach($frequentExpenses as $freq)
-                                    <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-amber-50/40 border border-amber-100">
-                                        <div class="min-w-0">
-                                            <p class="text-xs font-bold text-gray-800 truncate">{{ $freq['description'] }}</p>
-                                            <p class="text-[11px] text-amber-700 font-medium">
-                                                Muncul {{ $freq['count'] }}x transaksi ({{ $freq['percentage'] }}% dari total keluar)
-                                            </p>
-                                        </div>
-                                        <span class="text-xs font-bold text-gray-800 shrink-0">
-                                            Rp {{ number_format($freq['total'], 0, ',', '.') }}
-                                        </span>
-                                    </div>
-                                @endforeach
-                            </div>
-                        </div>
                     </div>
                 </div>
+
+                <!-- Baris 3 (Full Width): Pos Paling Sering Muncul -->
+                @if($frequentExpenses->isNotEmpty())
+                    <div class="pt-2">
+                        <h3 class="text-sm font-bold text-gray-800 uppercase tracking-wider mb-3">
+                            🔄 Pengeluaran Paling Sering Berulang
+                        </h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            @foreach($frequentExpenses as $freq)
+                                <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-amber-50/50 border border-amber-100">
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-bold text-gray-800 truncate">{{ $freq['description'] }}</p>
+                                        <p class="text-[11px] text-amber-700 font-medium mt-0.5">
+                                            Muncul {{ $freq['count'] }}x transaksi ({{ $freq['percentage'] }}% dari total keluar)
+                                        </p>
+                                    </div>
+                                    <span class="text-xs font-extrabold text-gray-900 shrink-0">
+                                        Rp {{ number_format($freq['total'], 0, ',', '.') }}
+                                    </span>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
             @else
                 <div class="text-center py-8 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
                     <p class="text-sm font-semibold text-gray-600">Belum ada transaksi uang keluar pada periode {{ $periodLabel }}.</p>
@@ -972,17 +966,19 @@
         }
     });
 
-    // Stacked Bar Chart: Lacak Uangnya Kemana Aja (Bulanan & Per Tahun)
+    // Stacked / Comparison Bar Chart: Lacak Uangnya Kemana Aja (Cash Out, Cash In, Cash In vs Out)
     (function() {
         const trackingData = @json($outflowTrackingChart);
         const canvas = document.getElementById('outflowTrackingBarChart');
         if (!canvas || !trackingData) return;
 
         const palette = ['#4F46E5', '#E11D48', '#F59E0B', '#10B981', '#3B82F6', '#8B5CF6', '#64748B'];
+        const comparisonColors = ['#10B981', '#E11D48'];
         let chartInstance = null;
 
         function buildConfig(mode) {
             const src = trackingData[mode] || { labels: [], datasets: [] };
+            const isComparison = mode === 'comparison';
             return {
                 type: 'bar',
                 data: {
@@ -990,7 +986,9 @@
                     datasets: (src.datasets || []).map((ds, idx) => ({
                         label: ds.label,
                         data: ds.data,
-                        backgroundColor: palette[idx % palette.length],
+                        backgroundColor: isComparison
+                            ? comparisonColors[idx % comparisonColors.length]
+                            : palette[idx % palette.length],
                         borderRadius: 4,
                         maxBarThickness: 42,
                     }))
@@ -1000,9 +998,9 @@
                     maintainAspectRatio: false,
                     interaction: { mode: 'index', intersect: false },
                     scales: {
-                        x: { stacked: true, grid: { display: false } },
+                        x: { stacked: !isComparison, grid: { display: false } },
                         y: {
-                            stacked: true,
+                            stacked: !isComparison,
                             ticks: {
                                 callback: function(val) {
                                     if (val >= 1000000) return 'Rp ' + (val / 1000000).toFixed(1).replace(/\.0$/, '') + 'jt';
@@ -1025,6 +1023,7 @@
                                     return ctx.dataset.label + ': Rp ' + v.toLocaleString('id-ID');
                                 },
                                 footer: function(items) {
+                                    if (isComparison) return '';
                                     const sum = items.reduce((acc, it) => acc + Number(it.raw || 0), 0);
                                     return 'Total: Rp ' + sum.toLocaleString('id-ID');
                                 }
@@ -1036,28 +1035,30 @@
         }
 
         window.switchOutflowChartMode = function(mode) {
-            const btnM = document.getElementById('btnOutflowMonthly');
-            const btnY = document.getElementById('btnOutflowYearly');
-            if (btnM && btnY) {
-                if (mode === 'monthly') {
-                    btnM.classList.add('bg-white', 'text-gray-800', 'shadow-sm');
-                    btnM.classList.remove('text-gray-600');
-                    btnY.classList.remove('bg-white', 'text-gray-800', 'shadow-sm');
-                    btnY.classList.add('text-gray-600');
+            const tabMap = {
+                cash_out: 'btnTrackCashOut',
+                cash_in: 'btnTrackCashIn',
+                comparison: 'btnTrackComparison',
+            };
+            Object.entries(tabMap).forEach(([key, id]) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                if (key === mode) {
+                    el.classList.add('bg-white', 'text-gray-800', 'shadow-sm');
+                    el.classList.remove('text-gray-600');
                 } else {
-                    btnY.classList.add('bg-white', 'text-gray-800', 'shadow-sm');
-                    btnY.classList.remove('text-gray-600');
-                    btnM.classList.remove('bg-white', 'text-gray-800', 'shadow-sm');
-                    btnM.classList.add('text-gray-600');
+                    el.classList.remove('bg-white', 'text-gray-800', 'shadow-sm');
+                    el.classList.add('text-gray-600');
                 }
-            }
+            });
+
             if (chartInstance) {
                 chartInstance.destroy();
             }
             chartInstance = new Chart(canvas.getContext('2d'), buildConfig(mode));
         };
 
-        window.switchOutflowChartMode('monthly');
+        window.switchOutflowChartMode('cash_out');
     })();
 
     // Trend Saldo Tahunan

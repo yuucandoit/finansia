@@ -8,7 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-test('saving detail renders yearly and monthly outflow tracking chart data', function () {
+test('saving detail renders cash_in, cash_out, and comparison chart data synced with single period filter', function () {
     $user = User::factory()->create(['email_verified_at' => now()]);
     $saving = Saving::create([
         'user_id'         => $user->id,
@@ -16,18 +16,18 @@ test('saving detail renders yearly and monthly outflow tracking chart data', fun
         'account_number'  => '123456',
         'current_balance' => 5000000,
     ]);
-    $catFood = Category::create(['user_id' => $user->id, 'name' => 'Makanan & Minuman', 'type' => 'Cash Out']);
+    $catSalary = Category::create(['user_id' => $user->id, 'name' => 'Gaji', 'type' => 'Cash In']);
     $catBill = Category::create(['user_id' => $user->id, 'name' => 'Utilitas & Tagihan', 'type' => 'Cash Out']);
 
     Transaction::create([
         'user_id'          => $user->id,
         'savings_id'       => $saving->id,
-        'category_id'      => $catFood->id,
-        'type'             => 'Cash Out',
-        'direction'        => 'out',
-        'description'      => 'Makan 2025',
-        'amount'           => 200000,
-        'transaction_date' => '2025-05-10',
+        'category_id'      => $catSalary->id,
+        'type'             => 'Cash In',
+        'direction'        => 'in',
+        'description'      => 'Gaji Nov 2026',
+        'amount'           => 8000000,
+        'transaction_date' => '2026-11-01',
     ]);
 
     Transaction::create([
@@ -41,15 +41,20 @@ test('saving detail renders yearly and monthly outflow tracking chart data', fun
         'transaction_date' => '2026-11-15',
     ]);
 
-    $response = $this->actingAs($user)->get(route('saving.detail', ['id' => $saving->id, 'year' => 2026]));
+    $response = $this->actingAs($user)->get(route('saving.detail', [
+        'id'     => $saving->id,
+        'period' => 'yearly',
+        'year'   => 2026,
+    ]));
 
     $response->assertOk()
         ->assertSee('outflowTrackingBarChart', false)
-        ->assertSee('Per Tahun (Semua)', false);
+        ->assertSee('Cash In vs Out', false)
+        ->assertDontSee('track-year-select', false);
 
     $chart = $response->viewData('outflowTrackingChart');
-    expect($chart['selected_year'])->toBe(2026);
-    expect($chart['yearly']['labels'])->toContain('2025', '2026');
-    expect($chart['yearly']['datasets'])->not->toBeEmpty();
-    expect($chart['monthly']['labels'])->toHaveCount(12);
+    expect($chart['cash_out']['labels'])->toHaveCount(12);
+    expect($chart['cash_out']['datasets'][0]['label'])->toBe('Utilitas & Tagihan');
+    expect($chart['cash_in']['datasets'][0]['label'])->toBe('Gaji');
+    expect($chart['comparison']['datasets'])->toHaveCount(2);
 });

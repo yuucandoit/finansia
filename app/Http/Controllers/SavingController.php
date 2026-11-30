@@ -387,34 +387,55 @@ class SavingController extends Controller
         $categories = \App\Models\Category::forUser(Auth::id())->orderBy('name')->get();
         $allUserSavings = Saving::where('user_id', Auth::id())->orderBy('name')->get();
 
-        // 6. Data Chart "Lacak Uangnya Kemana Aja" (Per Tahun & Bulanan Tahun Terpilih per Kategori)
-        $allSavingOutflows = Transaction::with('category')
-            ->where('savings_id', $saving->id)
-            ->orderBy('transaction_date')
-            ->get()
-            ->filter(fn (Transaction $tx) => $tx->balanceEffect() < 0);
-
-        $resolveOutflowCategory = function (Transaction $tx): string {
+        // 6. Data Chart "Lacak Uangnya Kemana Aja" mengikuti 1 filter periode aktif ($allPeriodTransactions)
+        //    Mendukung mode Cash Out (per kategori), Cash In (per kategori), dan Perbandingan Masuk vs Keluar.
+        $resolveTxCategory = function (Transaction $tx, bool $isOutflow): string {
             if ($tx->category && $tx->category->name) {
                 return $tx->category->name;
             }
             if ($tx->type === 'Transfer') {
-                return 'Transfer Keluar';
+                return $isOutflow ? 'Transfer Keluar' : 'Transfer Masuk';
             }
             if ($tx->type === 'Tabungan') {
-                return 'Alokasi Tabungan';
+                return $isOutflow ? 'Alokasi Tabungan' : 'Penarikan Tabungan';
             }
             return 'Lainnya';
         };
 
-        $buildStackedSeries = function ($txCollection, array $labels, callable $bucketResolver) use ($resolveOutflowCategory): array {
+        $shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        if ($period === 'yearly') {
+            $chartLabels = $shortMonths;
+            $bucketResolver = function (Transaction $tx) use ($shortMonths): string {
+                $m = (int) \Carbon\Carbon::parse($tx->transaction_date)->format('n');
+                return $shortMonths[$m - 1] ?? 'Jan';
+            };
+        } elseif ($period === 'daily') {
+            $dayLbl = $startDate->format('d M Y');
+            $chartLabels = [$dayLbl];
+            $bucketResolver = fn () => $dayLbl;
+        } else {
+            $chartLabels = $allPeriodTransactions
+                ->sortBy('transaction_date')
+                ->map(fn (Transaction $tx) => \Carbon\Carbon::parse($tx->transaction_date)->format('d M'))
+                ->unique()
+                ->values()
+                ->toArray();
+            if (empty($chartLabels)) {
+                $chartLabels = [$startDate->format('d M')];
+            }
+            $bucketResolver = fn (Transaction $tx) => \Carbon\Carbon::parse($tx->transaction_date)->format('d M');
+        }
+
+        $buildStackedSeries = function ($txCollection, array $labels, callable $bucketFn, bool $isOutflow) use ($resolveTxCategory): array {
             $categoryTotals = [];
             $bucketTotals = [];
 
             foreach ($txCollection as $tx) {
-                $bucket = (string) $bucketResolver($tx);
-                $catName = $resolveOutflowCategory($tx);
-                $amt = (float) $tx->amount + (float) ($tx->fee ?? 0);
+                $bucket = (string) $bucketFn($tx);
+                $catName = $resolveTxCategory($tx, $isOutflow);
+                $amt = $isOutflow
+                    ? (float) $tx->amount + (float) ($tx->fee ?? 0)
+                    : (float) $tx->amount;
 
                 $categoryTotals[$catName] = ($categoryTotals[$catName] ?? 0) + $amt;
                 $bucketTotals[$bucket][$catName] = ($bucketTotals[$bucket][$catName] ?? 0) + $amt;
@@ -454,33 +475,38 @@ class SavingController extends Controller
             ];
         };
 
-        $yearlyLabels = $years->sort()->values()->map(fn ($y) => (string) $y)->toArray();
-        if (empty($yearlyLabels)) {
-            $yearlyLabels = [(string) $year];
-        }
-        $yearlyChart = $buildStackedSeries(
-            $allSavingOutflows,
-            $yearlyLabels,
-            fn (Transaction $tx) => \Carbon\Carbon::parse($tx->transaction_date)->format('Y')
-        );
+        $periodOutflows = $allPeriodTransactions->filter(fn (Transaction $tx) => $tx->balanceEffect() < 0);
+        $periodInflows = $allPeriodTransactions->filter(fn (Transaction $tx) => $tx->balanceEffect() > 0);
 
-        $shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-        $selectedYearOutflows = $allSavingOutflows->filter(
-            fn (Transaction $tx) => (int) \Carbon\Carbon::parse($tx->transaction_date)->format('Y') === $year
-        );
-        $monthlyChart = $buildStackedSeries(
-            $selectedYearOutflows,
-            $shortMonths,
-            function (Transaction $tx) use ($shortMonths) {
-                $m = (int) \Carbon\Carbon::parse($tx->transaction_date)->format('n');
-                return $shortMonths[$m - 1] ?? 'Jan';
+        $cashOutSeries = $buildStackedSeries($periodOutflows, $chartLabels, $bucketResolver, true);
+        $cashInSeries = $buildStackedSeries($periodInflows, $chartLabels, $bucketResolver, false);
+
+        $inBuckets = array_fill_keys($chartLabels, 0.0);
+        $outBuckets = array_fill_keys($chartLabels, 0.0);
+        foreach ($periodInflows as $tx) {
+            $b = (string) $bucketResolver($tx);
+            if (array_key_exists($b, $inBuckets)) {
+                $inBuckets[$b] += (float) $tx->amount;
             }
-        );
+        }
+        foreach ($periodOutflows as $tx) {
+            $b = (string) $bucketResolver($tx);
+            if (array_key_exists($b, $outBuckets)) {
+                $outBuckets[$b] += (float) $tx->amount + (float) ($tx->fee ?? 0);
+            }
+        }
 
         $outflowTrackingChart = [
-            'selected_year' => $year,
-            'yearly'        => $yearlyChart,
-            'monthly'       => $monthlyChart,
+            'period_label' => $periodLabel,
+            'cash_out'     => $cashOutSeries,
+            'cash_in'      => $cashInSeries,
+            'comparison'   => [
+                'labels'   => array_values($chartLabels),
+                'datasets' => [
+                    ['label' => 'Uang Masuk (Cash In)', 'data' => array_values(array_map(fn ($v) => round($v, 0), $inBuckets))],
+                    ['label' => 'Uang Keluar (Cash Out)', 'data' => array_values(array_map(fn ($v) => round($v, 0), $outBuckets))],
+                ],
+            ],
         ];
 
         return view('saving_detail', compact(
