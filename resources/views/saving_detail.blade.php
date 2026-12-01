@@ -498,6 +498,24 @@
                 </div>
             @endif
         </div>
+        <!-- =================================================================== -->
+        <!-- GRAFIK TREND SALDO & PEMASUKAN VS PENGELUARAN TAHUNAN               -->
+        <!-- =================================================================== -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden p-5">
+                <h3 class="text-base font-bold text-gray-800 mb-4 text-center">Trend Saldo ({{ $year }})</h3>
+                <div class="h-72">
+                    <canvas id="trendSaldo"></canvas>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden p-5">
+                <h3 class="text-base font-bold text-gray-800 mb-4 text-center">Pemasukan vs Pengeluaran ({{ $year }})</h3>
+                <div class="h-72">
+                    <canvas id="income_vs_spend"></canvas>
+                </div>
+            </div>
+        </div>
 
         <!-- =================================================================== -->
         <!-- DAFTAR RINCIAN TRANSAKSI PADA PERIODE TERPILIH                      -->
@@ -627,24 +645,6 @@
             @endif
         </div>
 
-        <!-- =================================================================== -->
-        <!-- GRAFIK TREND SALDO & PEMASUKAN VS PENGELUARAN TAHUNAN               -->
-        <!-- =================================================================== -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div class="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden p-5">
-                <h3 class="text-base font-bold text-gray-800 mb-4 text-center">Trend Saldo ({{ $year }})</h3>
-                <div class="h-72">
-                    <canvas id="trendSaldo"></canvas>
-                </div>
-            </div>
-
-            <div class="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden p-5">
-                <h3 class="text-base font-bold text-gray-800 mb-4 text-center">Pemasukan vs Pengeluaran ({{ $year }})</h3>
-                <div class="h-72">
-                    <canvas id="income_vs_spend"></canvas>
-                </div>
-            </div>
-        </div>
     </main>
 
     <!-- Modal Rekonsiliasi / Penyesuaian Saldo Aktual -->
