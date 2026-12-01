@@ -16,6 +16,14 @@
         background-color: transparent !important;
         border-color: transparent !important;
     }
+    #ai-chatbot-window[data-expanded="true"] #ai-chat-messages > *,
+    #ai-chatbot-window[data-expanded="true"] #ai-chatbot-form,
+    #ai-chatbot-window[data-expanded="true"] #ai-quick-mode-bar {
+        max-width: 52rem;
+        width: 100%;
+        margin-left: auto;
+        margin-right: auto;
+    }
 </style>
 
 <div id="ai-chatbot-container" class="fixed bottom-4 sm:bottom-6 right-3 sm:right-6 z-50 flex flex-col items-end font-sans max-w-[calc(100vw-24px)]">
@@ -86,7 +94,7 @@
         </div>
 
         <!-- Quick Mode Bar -->
-        <div class="px-3.5 py-2 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+        <div id="ai-quick-mode-bar" class="px-3.5 py-2 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
             <button type="button" onclick="quickFillInput('Cek kesehatan keuangan saya bulan ini dan kasih saran hematnya')"
                     class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-indigo-950/60 border border-slate-200/80 dark:border-slate-700 whitespace-nowrap transition">
                 🩺 Cek Kesehatan
@@ -311,25 +319,37 @@
         const container = document.getElementById('ai-chatbot-container');
         const win = document.getElementById('ai-chatbot-window');
         const msgBox = document.getElementById('ai-chat-messages');
+        const expandBtn = document.getElementById('ai-expand-btn');
         if (!win || !container) return;
 
         const isExpanded = win.dataset.expanded === 'true';
         if (isExpanded) {
             container.className = 'fixed bottom-4 sm:bottom-6 right-3 sm:right-6 z-50 flex flex-col items-end font-sans max-w-[calc(100vw-24px)]';
-            win.className = 'w-[calc(100vw-24px)] sm:w-[440px] max-w-[92vw] max-h-[85vh] sm:max-h-[680px] bg-white rounded-3xl shadow-2xl border border-gray-200/90 overflow-hidden flex flex-col transition-all duration-300 transform origin-bottom-right';
+            win.className = 'w-[calc(100vw-24px)] sm:w-[440px] max-w-[92vw] max-h-[85vh] sm:max-h-[680px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700/80 overflow-hidden flex flex-col transition-all duration-300 transform origin-bottom-right';
             if (msgBox) {
-                msgBox.className = 'p-3.5 sm:p-4 space-y-3 sm:space-y-3.5 bg-slate-50/70 flex-1 max-h-[54vh] sm:max-h-[470px] min-h-[300px] overflow-y-auto scroll-smooth';
+                msgBox.className = 'p-3.5 sm:p-4 space-y-3 sm:space-y-3.5 bg-slate-50/70 dark:bg-slate-950/60 flex-1 max-h-[54vh] sm:max-h-[470px] min-h-[300px] overflow-y-auto scroll-smooth';
             }
+            if (expandBtn) expandBtn.title = 'Layar Penuh (Full-Screen)';
             win.dataset.expanded = 'false';
         } else {
-            container.className = 'fixed inset-y-0 right-0 z-[60] flex flex-col font-sans w-full sm:w-[460px] lg:w-[520px] h-screen max-w-none';
-            win.className = 'w-full h-full max-w-none max-h-none bg-white rounded-none shadow-2xl border-l border-gray-200 overflow-hidden flex flex-col transition-all duration-200';
+            container.className = 'fixed inset-0 z-[70] flex flex-col font-sans w-screen h-screen max-w-none';
+            win.className = 'w-full h-full max-w-none max-h-none bg-white dark:bg-slate-900 rounded-none shadow-2xl border-0 overflow-hidden flex flex-col transition-all duration-200';
             if (msgBox) {
-                msgBox.className = 'p-4 sm:p-5 space-y-3.5 bg-slate-50/70 flex-1 overflow-y-auto scroll-smooth w-full';
+                msgBox.className = 'p-4 sm:p-6 space-y-4 bg-slate-50/70 dark:bg-slate-950/60 flex-1 overflow-y-auto scroll-smooth w-full';
             }
+            if (expandBtn) expandBtn.title = 'Perkecil Panel (Esc)';
             win.dataset.expanded = 'true';
         }
     }
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            const win = document.getElementById('ai-chatbot-window');
+            if (win && win.dataset.expanded === 'true' && !win.classList.contains('hidden')) {
+                toggleAiExpand();
+            }
+        }
+    });
 
     function toggleAiChatbot() {
         const chatWindow = document.getElementById('ai-chatbot-window');
@@ -487,7 +507,7 @@
                             <rect x="5" y="7" width="14" height="11" rx="4" />
                         </svg>
                     </div>
-                    <div class="ai-stream-body bg-white text-gray-800 text-sm px-4 py-3 rounded-2xl rounded-tl-xs max-w-[85%] border border-gray-200/70 shadow-xs leading-relaxed break-words space-y-1"></div>
+                    <div class="ai-stream-body bg-white dark:bg-slate-800 text-gray-800 dark:text-slate-100 text-sm px-4 py-3 rounded-2xl rounded-tl-xs max-w-[88%] border border-gray-200/70 dark:border-slate-700 shadow-xs leading-relaxed break-words space-y-1.5"></div>
                 `;
                 streamContentEl = streamBubbleEl.querySelector('.ai-stream-body');
                 messageContainer.appendChild(streamBubbleEl);
@@ -1199,22 +1219,135 @@
         messageContainer.scrollTop = messageContainer.scrollHeight;
     }
 
-    function formatChatText(text) {
-        if (!text) return '';
-        let res = escapeHtml(text);
-        res = res
-            .replace(/&lt;strong&gt;/gi, '<strong class="font-bold text-gray-900">')
+    function formatInlineMarkdown(escapedLine) {
+        return escapedLine
+            .replace(/&lt;strong&gt;/gi, '<strong class="font-bold text-slate-900 dark:text-white">')
             .replace(/&lt;\/strong&gt;/gi, '</strong>')
-            .replace(/&lt;b&gt;/gi, '<strong class="font-bold text-gray-900">')
+            .replace(/&lt;b&gt;/gi, '<strong class="font-bold text-slate-900 dark:text-white">')
             .replace(/&lt;\/b&gt;/gi, '</strong>')
             .replace(/&lt;em&gt;/gi, '<em>')
             .replace(/&lt;\/em&gt;/gi, '</em>')
-            .replace(/&lt;br\s*\/?&gt;/gi, '<br>');
+            .replace(/&lt;br\s*\/?&gt;/gi, '<br>')
+            .replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700/80 text-indigo-700 dark:text-indigo-300 font-mono text-[12px]">$1</code>')
+            .replace(/\*\*(.+?)\*\*/g, '<strong class="font-bold text-slate-900 dark:text-white">$1</strong>')
+            .replace(/(^|[^*])\*([^*]+?)\*(?!\*)/g, '$1<em class="italic">$2</em>');
+    }
 
-        res = res.replace(/\*\*(.*?)\*\*/g, '<strong class="font-bold text-gray-900">$1</strong>');
-        res = res.replace(/(?:^|\n)[-*]\s+(.*?)(?=\n|$)/g, '<div class="flex items-start gap-1.5 pl-1 my-0.5"><span class="text-indigo-500 font-bold mt-0.5">•</span><span>$1</span></div>');
-        res = res.replace(/\n/g, '<br>');
-        return res;
+    function formatChatText(text) {
+        if (!text) return '';
+        // Normalisasi bullet/nomor yang terpecah ke baris baru (misal "•\nTeks")
+        const normalized = String(text)
+            .replace(/\r\n/g, '\n')
+            .replace(/([•\-\*]|\d+\.)[ \t]*\n+[ \t]*(?=[^\n•\-\*\d])/g, '$1 ');
+
+        const lines = escapeHtml(normalized).split('\n');
+        const html = [];
+        let listType = null; // 'ul' | 'ol'
+        let tableRows = [];
+
+        const closeList = () => {
+            if (listType === 'ul') html.push('</ul>');
+            if (listType === 'ol') html.push('</ol>');
+            listType = null;
+        };
+
+        const flushTable = () => {
+            if (!tableRows.length) return;
+            const parsed = tableRows.map(r => r.replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
+            const hasSep = parsed.length >= 2 && parsed[1].every(c => /^:?-{2,}:?$/.test(c));
+            const header = hasSep ? parsed[0] : null;
+            const body = hasSep ? parsed.slice(2) : parsed;
+            let t = '<div class="overflow-x-auto my-2 rounded-xl border border-slate-200 dark:border-slate-700"><table class="w-full text-xs text-left border-collapse">';
+            if (header) {
+                t += '<thead class="bg-slate-100 dark:bg-slate-700/60 font-bold text-slate-700 dark:text-slate-200"><tr>' +
+                    header.map(h => `<th class="px-2.5 py-1.5 border-b border-slate-200 dark:border-slate-700">${formatInlineMarkdown(h)}</th>`).join('') +
+                    '</tr></thead>';
+            }
+            t += '<tbody class="divide-y divide-slate-100 dark:divide-slate-700/60">' +
+                body.map(row => '<tr>' + row.map(c => `<td class="px-2.5 py-1.5">${formatInlineMarkdown(c)}</td>`).join('') + '</tr>').join('') +
+                '</tbody></table></div>';
+            html.push(t);
+            tableRows = [];
+        };
+
+        for (let i = 0; i < lines.length; i++) {
+            const raw = lines[i];
+            const trimmed = raw.trim();
+
+            // Tabel Markdown
+            if (trimmed.startsWith('|') && trimmed.endsWith('|') && trimmed.length > 2) {
+                closeList();
+                tableRows.push(trimmed);
+                continue;
+            }
+            flushTable();
+
+            if (trimmed === '') {
+                closeList();
+                continue;
+            }
+
+            // Horizontal rule
+            if (/^(-{3,}|\*{3,})$/.test(trimmed)) {
+                closeList();
+                html.push('<hr class="my-2.5 border-slate-200 dark:border-slate-700">');
+                continue;
+            }
+
+            // Headings (#, ##, ###)
+            const hMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
+            if (hMatch) {
+                closeList();
+                const level = hMatch[1].length;
+                const cls = level === 1
+                    ? 'text-base font-extrabold text-slate-900 dark:text-white mt-3 mb-1'
+                    : (level === 2
+                        ? 'text-[14px] font-extrabold text-slate-900 dark:text-white mt-3 mb-1 pt-1 border-t border-slate-100 dark:border-slate-700/60 first:border-t-0 first:mt-0'
+                        : 'text-[13px] font-bold text-indigo-700 dark:text-indigo-300 mt-2 mb-0.5');
+                html.push(`<div class="${cls}">${formatInlineMarkdown(hMatch[2])}</div>`);
+                continue;
+            }
+
+            // Blockquote
+            const bqMatch = trimmed.match(/^&gt;\s*(.+)$/);
+            if (bqMatch) {
+                closeList();
+                html.push(`<blockquote class="border-l-2 border-indigo-400 pl-3 py-1 my-1.5 text-xs text-slate-600 dark:text-slate-300 bg-indigo-50/40 dark:bg-indigo-950/30 rounded-r-lg">${formatInlineMarkdown(bqMatch[1])}</blockquote>`);
+                continue;
+            }
+
+            // Bullet list (-, *, •)
+            const ulMatch = trimmed.match(/^(?:[-*]|•)\s+(.+)$/);
+            if (ulMatch) {
+                if (listType !== 'ul') {
+                    closeList();
+                    listType = 'ul';
+                    html.push('<ul class="space-y-1 my-1.5 pl-1">');
+                }
+                html.push(`<li class="flex items-start gap-2"><span class="text-indigo-500 dark:text-indigo-400 font-bold leading-snug select-none">•</span><span class="flex-1">${formatInlineMarkdown(ulMatch[1])}</span></li>`);
+                continue;
+            }
+
+            // Numbered list (1., 2., ...)
+            const olMatch = trimmed.match(/^(\d+)\.\s+(.+)$/);
+            if (olMatch) {
+                if (listType !== 'ol') {
+                    closeList();
+                    listType = 'ol';
+                    html.push('<ol class="space-y-1.5 my-1.5 pl-0.5">');
+                }
+                html.push(`<li class="flex items-start gap-2"><span class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold shrink-0 mt-0.5">${olMatch[1]}</span><span class="flex-1">${formatInlineMarkdown(olMatch[2])}</span></li>`);
+                continue;
+            }
+
+            // Paragraf biasa
+            closeList();
+            html.push(`<p class="my-1 leading-relaxed">${formatInlineMarkdown(trimmed)}</p>`);
+        }
+
+        flushTable();
+        closeList();
+        return html.join('');
     }
 
     function renderBotTextReply(text, container) {
@@ -1229,7 +1362,7 @@
                     <rect x="5" y="7" width="14" height="11" rx="4" />
                 </svg>
             </div>
-            <div class="bg-white text-gray-800 text-sm px-4 py-3 rounded-2xl rounded-tl-xs max-w-[85%] border border-gray-200/70 shadow-xs leading-relaxed break-words space-y-1">
+            <div class="ai-bot-bubble bg-white dark:bg-slate-800/95 text-gray-800 dark:text-slate-100 text-sm px-4 py-3 rounded-2xl rounded-tl-xs max-w-[85%] border border-gray-200/70 dark:border-slate-700 shadow-xs leading-relaxed break-words space-y-1.5">
                 ${formattedContent}
             </div>
         `;
