@@ -133,28 +133,32 @@
         <div id="ai-chatbot-body" class="flex-1 flex flex-col min-h-0 overflow-hidden">
 
         <!-- History & Memory Drawer / Full-Screen Left Sidebar -->
-        <div id="ai-history-drawer" class="hidden bg-slate-100/95 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 px-3.5 py-3 max-h-64 overflow-y-auto shrink-0">
-            <div id="ai-history-grid" class="max-w-3xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                    <div class="flex items-center justify-between mb-1.5">
+        <div id="ai-history-drawer" class="hidden bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 px-3.5 py-3 max-h-72 overflow-y-auto shrink-0">
+            <div id="ai-history-grid" class="max-w-3xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div id="ai-sessions-section" class="flex flex-col min-h-0">
+                    <div class="flex items-center justify-between gap-2 mb-2 shrink-0">
                         <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">💬 Riwayat Percakapan</span>
-                        <button type="button" onclick="resetAiChat()" class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline">+ Baru</button>
+                        <button type="button" onclick="resetAiChat()"
+                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shadow-2xs transition">
+                            <span>+</span>
+                            <span>Chat Baru</span>
+                        </button>
                     </div>
-                    <div id="ai-sessions-list" class="space-y-1 max-h-40 overflow-y-auto pr-1 text-xs">
+                    <div id="ai-sessions-list" class="space-y-1.5 max-h-44 overflow-y-auto pr-1 text-xs">
                         <p class="text-slate-400 italic text-[11px]">Memuat riwayat...</p>
                     </div>
                 </div>
-                <div>
-                    <div class="flex items-center justify-between mb-1.5">
+                <div id="ai-memories-section" class="flex flex-col min-h-0">
+                    <div class="flex items-center justify-between mb-2 shrink-0">
                         <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">📌 Memori Konteks AI</span>
                     </div>
-                    <div class="flex gap-1.5 mb-2">
+                    <div class="flex gap-1.5 mb-2 shrink-0">
                         <input id="ai-memory-input" type="text" placeholder="Contoh: Sulfah = beli emas 5 gram"
-                               class="flex-1 px-2.5 py-1 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100">
+                               class="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-indigo-500">
                         <button type="button" onclick="addCustomMemoryFromInput()"
-                                class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold">Simpan</button>
+                                class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shrink-0 transition">Simpan</button>
                     </div>
-                    <div id="ai-memories-list" class="space-y-1 max-h-28 overflow-y-auto pr-1 text-xs">
+                    <div id="ai-memories-list" class="space-y-1.5 max-h-32 overflow-y-auto pr-1 text-xs">
                         <p class="text-slate-400 italic text-[11px]">Belum ada catatan memori.</p>
                     </div>
                 </div>
@@ -391,16 +395,21 @@
         }
     }
 
+    window.aiSessionsCache = window.aiSessionsCache || [];
+
     async function loadAiChatSessions(sessionId = null) {
         try {
             const url = sessionId ? `/ai-chat/sessions?session_id=${sessionId}` : '/ai-chat/sessions';
-            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            const res = await fetch(url, {
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            });
             if (!res.ok) return;
             const data = await res.json();
             window.aiHistoryLoaded = true;
             window.aiCurrentSessionId = data.active_session_id || null;
+            window.aiSessionsCache = Array.isArray(data.sessions) ? data.sessions : [];
 
-            renderSessionsList(data.sessions || []);
+            renderSessionsList(window.aiSessionsCache);
             renderMemoriesList(data.memories || []);
 
             if (Array.isArray(data.messages) && data.messages.length > 0) {
@@ -409,6 +418,55 @@
         } catch (e) {
             // Silent fallback if offline
         }
+    }
+
+    async function refreshAiSessionsSidebar(sessionId = null) {
+        try {
+            const targetId = sessionId || window.aiCurrentSessionId;
+            const url = targetId ? `/ai-chat/sessions?session_id=${targetId}` : '/ai-chat/sessions';
+            const res = await fetch(url, {
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            if (!res.ok) return;
+            const data = await res.json();
+            window.aiHistoryLoaded = true;
+            if (targetId) {
+                window.aiCurrentSessionId = Number(targetId);
+            } else if (data.active_session_id) {
+                window.aiCurrentSessionId = Number(data.active_session_id);
+            }
+            window.aiSessionsCache = Array.isArray(data.sessions) ? data.sessions : [];
+            renderSessionsList(window.aiSessionsCache);
+            renderMemoriesList(data.memories || []);
+        } catch (_) {}
+    }
+
+    function upsertActiveSessionInSidebar(sessionId, title = null) {
+        if (!sessionId) return;
+        const idNum = Number(sessionId);
+        window.aiCurrentSessionId = idNum;
+        const list = Array.isArray(window.aiSessionsCache) ? [...window.aiSessionsCache] : [];
+        const existingIdx = list.findIndex(s => Number(s.id) === idNum);
+        const cleanTitle = (title && String(title).trim()) ? String(title).trim() : 'Percakapan Baru';
+
+        if (existingIdx >= 0) {
+            const updated = {
+                ...list[existingIdx],
+                title: title ? cleanTitle : (list[existingIdx].title || cleanTitle),
+                updated_at: new Date().toISOString(),
+            };
+            list.splice(existingIdx, 1);
+            list.unshift(updated);
+        } else {
+            list.unshift({
+                id: idNum,
+                title: cleanTitle,
+                channel: 'web',
+                updated_at: new Date().toISOString(),
+            });
+        }
+        window.aiSessionsCache = list;
+        renderSessionsList(list);
     }
 
     function renderRestoredMessages(messages) {
@@ -451,24 +509,61 @@
         container.appendChild(userBubble);
     }
 
+    function formatSessionDateLabel(isoString) {
+        if (!isoString) return '';
+        const d = new Date(isoString);
+        if (Number.isNaN(d.getTime())) return '';
+        const now = new Date();
+        const sameDay = d.toDateString() === now.toDateString();
+        if (sameDay) {
+            return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        }
+        return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+    }
+
     function renderSessionsList(sessions) {
         const listEl = document.getElementById('ai-sessions-list');
         if (!listEl) return;
         if (!sessions.length) {
-            listEl.innerHTML = '<p class="text-slate-400 italic text-[11px]">Belum ada riwayat sesi.</p>';
+            listEl.innerHTML = '<p class="text-slate-400 italic text-[11px] py-2">Belum ada riwayat sesi.</p>';
             return;
         }
         listEl.innerHTML = sessions.map(s => {
             const active = Number(s.id) === Number(window.aiCurrentSessionId);
+            const timeLabel = formatSessionDateLabel(s.updated_at || s.created_at);
+            const icon = s.channel === 'telegram' ? '✈️' : '💬';
+            const cardCls = active
+                ? 'bg-indigo-50 dark:bg-indigo-950/70 border border-indigo-300 dark:border-indigo-700/80 text-indigo-950 dark:text-indigo-100 shadow-2xs ring-1 ring-indigo-500/20'
+                : 'bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800';
             return `
-                <div class="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg cursor-pointer transition ${active ? 'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-200 font-bold' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700'}">
-                    <button type="button" onclick="switchAiSession(${s.id})" class="flex-1 text-left truncate">
-                        ${s.channel === 'telegram' ? '✈️ ' : '💬 '}${escapeHtml(s.title || 'Percakapan')}
-                    </button>
-                    <button type="button" onclick="deleteAiSession(${s.id})" class="text-slate-400 hover:text-rose-500 px-1" title="Hapus sesi">✕</button>
+                <div data-session-id="${s.id}" ${active ? 'data-active="true"' : ''}
+                     onclick="switchAiSession(${s.id})"
+                     class="group relative flex items-center gap-2 px-2.5 py-2 rounded-xl cursor-pointer transition ${cardCls}">
+                    <span class="shrink-0 flex items-center justify-center">
+                        ${active
+                            ? '<span class="w-2 h-2 rounded-full bg-indigo-600 dark:bg-indigo-400 ring-2 ring-indigo-200 dark:ring-indigo-800"></span>'
+                            : `<span class="text-[12px] leading-none">${icon}</span>`
+                        }
+                    </span>
+                    <div class="flex-1 min-w-0">
+                        <div class="truncate text-xs ${active ? 'font-bold text-indigo-900 dark:text-indigo-100' : 'font-medium'}">
+                            ${escapeHtml(s.title || 'Percakapan Baru')}
+                        </div>
+                        ${timeLabel ? `<div class="text-[10px] ${active ? 'text-indigo-600/80 dark:text-indigo-300/80' : 'text-slate-400 dark:text-slate-500'} truncate">${s.channel === 'telegram' ? 'Telegram • ' : ''}${timeLabel}</div>` : ''}
+                    </div>
+                    ${active ? '<span class="px-1.5 py-0.5 rounded-md bg-indigo-600 text-white text-[9px] font-bold uppercase tracking-wide shrink-0">Aktif</span>' : ''}
+                    <button type="button"
+                            onclick="event.stopPropagation(); deleteAiSession(${s.id})"
+                            class="${active ? 'opacity-70 hover:opacity-100' : 'opacity-60 sm:opacity-0 sm:group-hover:opacity-100'} text-slate-400 hover:text-rose-500 p-1 rounded-md hover:bg-rose-50 dark:hover:bg-rose-950/40 transition shrink-0"
+                            title="Hapus sesi">✕</button>
                 </div>
             `;
         }).join('');
+
+        const activeEl = listEl.querySelector('[data-active="true"]');
+        if (activeEl) {
+            activeEl.scrollIntoView({ block: 'nearest' });
+        }
     }
 
     function renderMemoriesList(memories) {
@@ -564,6 +659,8 @@
         const body = document.getElementById('ai-chatbot-body');
         const drawer = document.getElementById('ai-history-drawer');
         const drawerGrid = document.getElementById('ai-history-grid');
+        const sessionsSection = document.getElementById('ai-sessions-section');
+        const memoriesSection = document.getElementById('ai-memories-section');
         const sessionsList = document.getElementById('ai-sessions-list');
         const memoriesList = document.getElementById('ai-memories-list');
         const msgBox = document.getElementById('ai-chat-messages');
@@ -576,11 +673,13 @@
             win.className = 'w-[calc(100vw-24px)] sm:w-[440px] max-w-[92vw] max-h-[85vh] sm:max-h-[680px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700/80 overflow-hidden flex flex-col transition-all duration-300 transform origin-bottom-right';
             if (body) body.className = 'flex-1 flex flex-col min-h-0 overflow-hidden';
             if (drawer) {
-                drawer.className = 'hidden bg-slate-100/95 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 px-3.5 py-3 max-h-64 overflow-y-auto shrink-0';
+                drawer.className = 'hidden bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 px-3.5 py-3 max-h-72 overflow-y-auto shrink-0';
             }
-            if (drawerGrid) drawerGrid.className = 'max-w-3xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-3';
-            if (sessionsList) sessionsList.className = 'space-y-1 max-h-40 overflow-y-auto pr-1 text-xs';
-            if (memoriesList) memoriesList.className = 'space-y-1 max-h-28 overflow-y-auto pr-1 text-xs';
+            if (drawerGrid) drawerGrid.className = 'max-w-3xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-3.5';
+            if (sessionsSection) sessionsSection.className = 'flex flex-col min-h-0';
+            if (memoriesSection) memoriesSection.className = 'flex flex-col min-h-0';
+            if (sessionsList) sessionsList.className = 'space-y-1.5 max-h-44 overflow-y-auto pr-1 text-xs';
+            if (memoriesList) memoriesList.className = 'space-y-1.5 max-h-32 overflow-y-auto pr-1 text-xs';
             if (msgBox) {
                 msgBox.className = 'p-3.5 sm:p-4 space-y-3 sm:space-y-3.5 bg-slate-50/70 dark:bg-slate-950/60 flex-1 max-h-[54vh] sm:max-h-[470px] min-h-[300px] overflow-y-auto scroll-smooth';
             }
@@ -591,11 +690,13 @@
             win.className = 'w-full h-full max-w-none max-h-none bg-white dark:bg-slate-900 rounded-none shadow-2xl border-0 overflow-hidden flex flex-col transition-all duration-200';
             if (body) body.className = 'flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden';
             if (drawer) {
-                drawer.className = 'w-full md:w-72 lg:w-80 md:h-full max-h-64 md:max-h-none bg-slate-100/95 dark:bg-slate-900 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 p-4 overflow-y-auto shrink-0';
+                drawer.className = 'w-full md:w-72 lg:w-80 md:h-full max-h-64 md:max-h-none bg-white dark:bg-slate-900 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 p-3.5 flex flex-col overflow-hidden shrink-0';
             }
-            if (drawerGrid) drawerGrid.className = 'flex flex-col gap-5';
-            if (sessionsList) sessionsList.className = 'space-y-1.5 max-h-[40vh] overflow-y-auto pr-1 text-xs';
-            if (memoriesList) memoriesList.className = 'space-y-1.5 max-h-[30vh] overflow-y-auto pr-1 text-xs';
+            if (drawerGrid) drawerGrid.className = 'flex-1 flex flex-col gap-3 min-h-0 overflow-hidden';
+            if (sessionsSection) sessionsSection.className = 'flex-1 flex flex-col min-h-0';
+            if (memoriesSection) memoriesSection.className = 'shrink-0 pt-3 border-t border-slate-200/80 dark:border-slate-800 flex flex-col';
+            if (sessionsList) sessionsList.className = 'flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1 text-xs';
+            if (memoriesList) memoriesList.className = 'space-y-1.5 max-h-32 overflow-y-auto pr-1 text-xs';
             if (msgBox) {
                 msgBox.className = 'p-4 sm:p-6 space-y-4 bg-slate-50/70 dark:bg-slate-950/60 flex-1 overflow-y-auto scroll-smooth w-full';
             }
@@ -664,7 +765,10 @@
             if (res.ok) {
                 const data = await res.json();
                 window.aiCurrentSessionId = data.session?.id || null;
-                loadAiChatSessions(window.aiCurrentSessionId);
+                if (window.aiCurrentSessionId) {
+                    upsertActiveSessionInSidebar(window.aiCurrentSessionId, data.session?.title || 'Percakapan Baru');
+                    refreshAiSessionsSidebar(window.aiCurrentSessionId);
+                }
             }
         } catch (_) {
             window.aiCurrentSessionId = null;
@@ -897,7 +1001,11 @@
 
                 if (finalPayload) {
                     if (finalPayload.session_id) {
-                        window.aiCurrentSessionId = finalPayload.session_id;
+                        upsertActiveSessionInSidebar(
+                            finalPayload.session_id,
+                            finalPayload.session_title || userText.slice(0, 60)
+                        );
+                        refreshAiSessionsSidebar(finalPayload.session_id);
                     }
                     const finalReply = finalPayload.reply || streamedText || 'Pesan Anda telah diterima.';
                     window.aiChatHistory.push({ role: 'user', content: userText });
@@ -938,6 +1046,7 @@
                     streamBubbleEl?.remove();
                     renderBotTextReply('⛔ Permintaan dibatalkan.', messageContainer);
                 }
+                refreshAiSessionsSidebar();
             } else {
                 renderBotTextReply('Koneksi terputus. Silakan periksa jaringan Anda.', messageContainer);
             }
