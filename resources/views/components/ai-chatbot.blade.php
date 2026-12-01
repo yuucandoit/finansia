@@ -800,7 +800,13 @@
         try {
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
             window.aiChatHistory = window.aiChatHistory || [];
-            const historyPayload = window.aiChatHistory.slice(-10);
+            const historyPayload = window.aiChatHistory
+                .slice(-10)
+                .filter(item => item && item.role && typeof item.content === 'string' && item.content.trim() !== '')
+                .map(item => ({
+                    role: item.role,
+                    content: item.content.slice(0, 8000)
+                }));
 
             window.aiChatAbortController = new AbortController();
 
@@ -810,6 +816,7 @@
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'text/event-stream, application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
                     'X-CSRF-TOKEN': csrfToken || ''
                 },
                 body: JSON.stringify({
@@ -819,7 +826,11 @@
                 })
             });
 
-            if (!response.ok) {
+            const contentType = response.headers.get('content-type') || '';
+            if (response.redirected || contentType.includes('text/html')) {
+                document.getElementById(loadingId)?.remove();
+                renderBotTextReply('Sesi login Anda telah berakhir atau permintaan dialihkan. Silakan muat ulang halaman dan coba lagi.', messageContainer);
+            } else if (!response.ok) {
                 document.getElementById(loadingId)?.remove();
                 const errData = await response.json().catch(() => ({}));
                 renderBotTextReply(errData.reply || errData.message || 'Maaf, terjadi kendala saat memproses permintaan. Coba ulangi kembali ya.', messageContainer);

@@ -833,11 +833,11 @@ class AiChatController extends Controller
         \App\Services\CustomAiClientService $customAi
     ): \Symfony\Component\HttpFoundation\StreamedResponse|\Illuminate\Http\JsonResponse {
         $request->validate([
-            'message'           => 'required|string|max:1500',
+            'message'           => 'required|string|max:4000',
             'session_id'        => 'nullable|integer',
             'history'           => 'nullable|array|max:20',
             'history.*.role'    => 'required_with:history|string|in:user,assistant',
-            'history.*.content' => 'required_with:history|string|max:4000',
+            'history.*.content' => 'required_with:history|string|max:12000',
         ]);
 
         $user = Auth::user();
