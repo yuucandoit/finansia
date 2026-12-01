@@ -1543,12 +1543,86 @@
             .replace(/(^|[^*])\*([^*]+?)\*(?!\*)/g, '$1<em class="italic">$2</em>');
     }
 
+    function renderLatexFallback(expr, displayMode) {
+        let s = String(expr || '').trim();
+        // Konversi simbol umum & \text / \mathbf / \frac sebagai fallback jika KaTeX belum termuat
+        s = s
+            .replace(/\\approx/g, '≈')
+            .replace(/\\times/g, '×')
+            .replace(/\\div/g, '÷')
+            .replace(/\\cdot/g, '·')
+            .replace(/\\pm/g, '±')
+            .replace(/\\leq?/g, '≤')
+            .replace(/\\geq?/g, '≥')
+            .replace(/\\neq/g, '≠')
+            .replace(/\\rightarrow|\\to/g, '→')
+            .replace(/\\leftarrow/g, '←')
+            .replace(/\\%/g, '%');
+
+        let escaped = escapeHtml(s);
+        escaped = escaped
+            .replace(/\\text\{([^{}]+)\}/g, '<span class="font-sans">$1</span>')
+            .replace(/\\textbf\{([^{}]+)\}|\\mathbf\{([^{}]+)\}/g, '<strong class="font-bold">$1$2</strong>')
+            .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '<span class="inline-flex flex-col items-center align-middle mx-1 text-[12px] leading-tight"><span class="border-b border-current px-1.5 pb-0.5">$1</span><span class="px-1.5 pt-0.5">$2</span></span>');
+
+        return displayMode
+            ? `<span class="inline-block font-serif text-sm text-slate-900 dark:text-white">${escaped}</span>`
+            : `<span class="font-serif text-slate-900 dark:text-white">${escaped}</span>`;
+    }
+
+    function renderMathHtml(expr, displayMode) {
+        const cleanExpr = String(expr || '').trim();
+        let rendered = '';
+        if (window.katex && typeof window.katex.renderToString === 'function') {
+            try {
+                rendered = window.katex.renderToString(cleanExpr, {
+                    displayMode: !!displayMode,
+                    throwOnError: false,
+                    strict: false
+                });
+            } catch (_) {
+                rendered = renderLatexFallback(cleanExpr, displayMode);
+            }
+        } else {
+            rendered = renderLatexFallback(cleanExpr, displayMode);
+        }
+
+        if (displayMode) {
+            return `<div class="my-2.5 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700/70 overflow-x-auto text-center">${rendered}</div>`;
+        }
+        return `<span class="inline-block align-middle mx-0.5">${rendered}</span>`;
+    }
+
     function formatChatText(text) {
         if (!text) return '';
         // Normalisasi bullet/nomor yang terpecah ke baris baru (misal "•\nTeks")
-        const normalized = String(text)
+        let normalized = String(text)
             .replace(/\r\n/g, '\n')
             .replace(/([•\-\*]|\d+\.)[ \t]*\n+[ \t]*(?=[^\n•\-\*\d])/g, '$1 ');
+
+        // Ekstrak blok rumus LaTeX sebelum escapeHtml agar sintaks math tidak rusak
+        const mathBlocks = [];
+        const pushMath = (expr, displayMode) => {
+            const idx = mathBlocks.length;
+            mathBlocks.push(renderMathHtml(expr, displayMode));
+            return displayMode ? `\n@@MATH_BLOCK_${idx}@@\n` : `@@MATH_INLINE_${idx}@@`;
+        };
+
+        normalized = normalized
+            .replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => pushMath(expr, true))
+            .replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => pushMath(expr, true))
+            .replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => pushMath(expr, false))
+            .replace(/(?<!\\)\$(?!\s)([^$\n]+?)(?<!\s)\$/g, (full, expr) => {
+                // Hindari salah deteksi nominal mata uang seperti "$100 ... $200"
+                const looksLikeMath = /[\\^_{}=]|\\frac|\\text|\\approx|\\times/.test(expr);
+                const startsWithPlainNumber = /^\d[\d.,]*(\s|$)/.test(expr.trim());
+                if (!looksLikeMath && startsWithPlainNumber) return full;
+                return pushMath(expr, false);
+            });
+
+        const restoreMath = (str) => str
+            .replace(/@@MATH_BLOCK_(\d+)@@/g, (_, idx) => mathBlocks[Number(idx)] || '')
+            .replace(/@@MATH_INLINE_(\d+)@@/g, (_, idx) => mathBlocks[Number(idx)] || '');
 
         const lines = escapeHtml(normalized).split('\n');
         const html = [];
@@ -1594,6 +1668,14 @@
 
             if (trimmed === '') {
                 closeList();
+                continue;
+            }
+
+            // Display Math Block ($$ ... $$ atau \[ ... \])
+            const mathBlockMatch = trimmed.match(/^@@MATH_BLOCK_(\d+)@@$/);
+            if (mathBlockMatch) {
+                closeList();
+                html.push(mathBlocks[Number(mathBlockMatch[1])] || '');
                 continue;
             }
 
@@ -1657,7 +1739,7 @@
 
         flushTable();
         closeList();
-        return html.join('');
+        return restoreMath(html.join(''));
     }
 
     function renderBotTextReply(text, container) {
