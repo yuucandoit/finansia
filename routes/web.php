@@ -174,6 +174,12 @@ Route::middleware('auth')->group(function () {
 });
 
 Route::middleware(['auth', 'verified'])->prefix('ai-chat')->group(function () {
+    Route::get('/sessions', [AiChatController::class, 'sessions'])->name('ai.sessions.index');
+    Route::post('/sessions', [AiChatController::class, 'createSession'])->name('ai.sessions.store');
+    Route::get('/sessions/{session}', [AiChatController::class, 'showSession'])->name('ai.sessions.show');
+    Route::delete('/sessions/{session}', [AiChatController::class, 'destroySession'])->name('ai.sessions.destroy');
+    Route::post('/memories', [AiChatController::class, 'storeMemory'])->name('ai.memories.store');
+    Route::delete('/memories/{memory}', [AiChatController::class, 'destroyMemory'])->name('ai.memories.destroy');
     Route::post('/parse', [AiChatController::class, 'parse'])->name('ai.parse');
     Route::post('/stream', [AiChatController::class, 'stream'])->name('ai.stream');
     Route::post('/parse-image', [AiChatController::class, 'parseImage'])->name('ai.parse_image');

@@ -277,6 +277,11 @@ class TelegramBotService
      */
     protected function handleNaturalMessageWithAi(User $user, string $chatId, string $text): array
     {
+        $historyService = app(AiChatHistoryService::class);
+        $session = $historyService->getOrCreateActiveSession($user, null, 'telegram');
+        $history = $historyService->getHistoryForPrompt($session, 10);
+        $historyService->appendMessage($session, 'user', $text);
+
         $accountsList = Saving::where('user_id', $user->id)->pluck('name')->toArray();
         $categoriesList = Category::forUser($user->id)->pluck('name')->toArray();
 
@@ -293,6 +298,7 @@ class TelegramBotService
 
             if ($export['count'] === 0) {
                 $reply = "📄 Belum ada transaksi tercatat untuk periode *{$export['period_label']}*.";
+                $historyService->appendMessage($session, 'assistant', $reply, $intent);
                 $this->sendMessage($chatId, $reply);
                 return ['handled' => true, 'action' => 'export_empty', 'reply' => $reply];
             }
@@ -302,6 +308,7 @@ class TelegramBotService
                 . "• Pemasukan: Rp " . number_format($export['total_in'], 0, ',', '.') . "\n"
                 . "• Pengeluaran: Rp " . number_format($export['total_out'], 0, ',', '.');
 
+            $historyService->appendMessage($session, 'assistant', $caption, $intent);
             $this->sendDocument($chatId, $export['filename'], $export['csv'], $caption);
             return [
                 'handled'  => true,
@@ -313,11 +320,16 @@ class TelegramBotService
         }
 
         if ($intent === 'RECORD_TRANSACTION' && !empty($parsed['data'])) {
-            return $this->handleQuickRecord($user, $chatId, $text);
+            $res = $this->handleQuickRecord($user, $chatId, $text);
+            if (!empty($res['reply'])) {
+                $historyService->appendMessage($session, 'assistant', (string) $res['reply'], $intent);
+            }
+            return $res;
         }
 
         if ($intent === 'RECORD_BUDGET' && !empty($parsed['data']['items'])) {
             $res = $this->digestService->setupNextMonthBudget($user, $text);
+            $historyService->appendMessage($session, 'assistant', $res['message'], $intent);
             $this->sendMessage($chatId, $res['message']);
             return [
                 'handled' => true,
@@ -329,6 +341,7 @@ class TelegramBotService
 
         if (in_array($intent, ['FINANCIAL_QUERY', 'FINANCIAL_ADVISOR'], true)) {
             $reply = $this->digestService->generateFinancialAdvice($user, $text);
+            $historyService->appendMessage($session, 'assistant', $reply, $intent);
             $this->sendMessage($chatId, $reply);
             return [
                 'handled' => true,
@@ -337,12 +350,14 @@ class TelegramBotService
             ];
         }
 
-        // GENERAL_CHAT: balas natural dari AI (atau generate balasan percakapan)
+        // GENERAL_CHAT: balas natural dari AI (dengan history Telegram)
         $reply = trim((string) ($parsed['reply'] ?? ''));
         if ($reply === '') {
-            $reply = $this->digestService->generateFinancialAdvice($user, $text);
+            $snapshot = app(FinancialContextService::class)->getUserSnapshot($user);
+            $reply = $this->openRouterService->forUser($user)->adviseUser($text, $snapshot, $history);
         }
 
+        $historyService->appendMessage($session, 'assistant', $reply, 'GENERAL_CHAT');
         $this->sendMessage($chatId, $reply);
         return [
             'handled' => true,

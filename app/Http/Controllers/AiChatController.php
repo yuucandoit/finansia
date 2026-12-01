@@ -30,6 +30,7 @@ class AiChatController extends Controller
     {
         $request->validate([
             'message'           => 'required|string|max:1000',
+            'session_id'        => 'nullable|integer',
             'history'           => 'nullable|array|max:20',
             'history.*.role'    => 'required_with:history|in:user,assistant',
             'history.*.content' => 'required_with:history|string|max:4000',
@@ -51,8 +52,19 @@ class AiChatController extends Controller
             'tokens_estimated' => (int) ceil(strlen((string) $request->input('message')) / 4),
         ]);
 
+        $historyService = app(\App\Services\AiChatHistoryService::class);
+        $session = $historyService->getOrCreateActiveSession(
+            $user,
+            $request->input('session_id') ? (int) $request->input('session_id') : null,
+            'web'
+        );
+
         $userMessage = $request->input('message');
-        $history = $request->input('history', []);
+        $history = !empty($request->input('history'))
+            ? $request->input('history')
+            : $historyService->getHistoryForPrompt($session, 12);
+
+        $historyService->appendMessage($session, 'user', $userMessage);
         $aiService->forUser($user);
 
         $savings = $user->savings()->get();
@@ -73,12 +85,15 @@ class AiChatController extends Controller
                 $snapshot['hasil_query_dinamis'] = $contextService->runDynamicQuery($user, $dynamicParams);
             }
             $aiAnswer = $aiService->adviseUser($userMessage, $snapshot, $history);
+            $historyService->appendMessage($session, 'assistant', $aiAnswer, $intent);
 
             return response()->json([
-                'status' => 'success',
-                'intent' => $intent,
-                'data'   => null,
-                'reply'  => $aiAnswer,
+                'status'        => 'success',
+                'intent'        => $intent,
+                'data'          => null,
+                'reply'         => $aiAnswer,
+                'session_id'    => $session->id,
+                'session_title' => $session->fresh()?->title,
             ]);
         }
 
@@ -93,12 +108,15 @@ class AiChatController extends Controller
                 $snapshot['hasil_query_dinamis'] = $contextService->runDynamicQuery($user, $dynamicParams);
             }
             $aiAnswer = $aiService->adviseUser($userMessage, $snapshot, $history);
+            $historyService->appendMessage($session, 'assistant', $aiAnswer, 'FINANCIAL_ADVISOR');
 
             return response()->json([
-                'status' => 'success',
-                'intent' => 'FINANCIAL_ADVISOR',
-                'data'   => null,
-                'reply'  => $aiAnswer,
+                'status'        => 'success',
+                'intent'        => 'FINANCIAL_ADVISOR',
+                'data'          => null,
+                'reply'         => $aiAnswer,
+                'session_id'    => $session->id,
+                'session_title' => $session->fresh()?->title,
             ]);
         }
 
@@ -816,6 +834,7 @@ class AiChatController extends Controller
     ): \Symfony\Component\HttpFoundation\StreamedResponse|\Illuminate\Http\JsonResponse {
         $request->validate([
             'message'           => 'required|string|max:1500',
+            'session_id'        => 'nullable|integer',
             'history'           => 'nullable|array|max:20',
             'history.*.role'    => 'required_with:history|string|in:user,assistant',
             'history.*.content' => 'required_with:history|string|max:4000',
@@ -829,8 +848,19 @@ class AiChatController extends Controller
             ], 429);
         }
 
+        $historyService = app(\App\Services\AiChatHistoryService::class);
+        $session = $historyService->getOrCreateActiveSession(
+            $user,
+            $request->input('session_id') ? (int) $request->input('session_id') : null,
+            'web'
+        );
+
         $userMessage = $request->input('message');
-        $history = $request->input('history', []);
+        $history = !empty($request->input('history'))
+            ? $request->input('history')
+            : $historyService->getHistoryForPrompt($session, 12);
+
+        $historyService->appendMessage($session, 'user', $userMessage);
         $isCustomAi = $user->hasCustomAiConfig();
 
         \App\Models\AiUsageLog::create([
@@ -848,7 +878,7 @@ class AiChatController extends Controller
         $activeBudgetItems = $this->getActiveBudgetItemsForUser($user->id);
         $activeBudgetNames = $activeBudgetItems->pluck('name')->toArray();
 
-        return response()->stream(function () use ($user, $userMessage, $history, $isCustomAi, $aiService, $contextService, $customAi, $savings, $accountsList, $categories, $categoriesList, $activeBudgetItems, $activeBudgetNames) {
+        return response()->stream(function () use ($user, $userMessage, $history, $isCustomAi, $aiService, $contextService, $customAi, $savings, $accountsList, $categories, $categoriesList, $activeBudgetItems, $activeBudgetNames, $historyService, $session) {
             $emit = function (string $event, array $payload): void {
                 echo "event: {$event}\n";
                 echo 'data: ' . json_encode($payload, JSON_UNESCAPED_UNICODE) . "\n\n";
@@ -856,6 +886,22 @@ class AiChatController extends Controller
                     @ob_flush();
                 }
                 flush();
+            };
+
+            $emitDone = function (array $payload) use ($emit, $historyService, $session): void {
+                $replyText = trim((string) ($payload['reply'] ?? ''));
+                if ($replyText !== '') {
+                    $historyService->appendMessage(
+                        $session,
+                        'assistant',
+                        $replyText,
+                        $payload['intent'] ?? null,
+                        isset($payload['data']) && is_array($payload['data']) ? ['has_structured_data' => true] : null
+                    );
+                }
+                $payload['session_id'] = $session->id;
+                $payload['session_title'] = $session->fresh()?->title;
+                $emit('done', $payload);
             };
 
             $emit('status', [
@@ -913,7 +959,7 @@ class AiChatController extends Controller
                     $emit('delta', ['text' => $reply]);
                 }
 
-                $emit('done', [
+                $emitDone([
                     'status'   => 'success',
                     'intent'   => in_array($intent, ['FINANCIAL_QUERY', 'FINANCIAL_ADVISOR'], true) ? $intent : 'FINANCIAL_ADVISOR',
                     'data'     => null,
@@ -1070,7 +1116,7 @@ class AiChatController extends Controller
 
             $reply = $result['reply'] ?? 'Halo! Ada transaksi atau pertanyaan keuangan yang bisa saya bantu hari ini?';
             $emit('delta', ['text' => $reply]);
-            $emit('done', [
+            $emitDone([
                 'status'   => 'success',
                 'intent'   => 'GENERAL_CHAT',
                 'data'     => null,
@@ -1082,5 +1128,81 @@ class AiChatController extends Controller
             'Cache-Control'     => 'no-cache',
             'X-Accel-Buffering' => 'no',
         ]);
+    }
+
+    public function sessions(Request $request, \App\Services\AiChatHistoryService $historyService): JsonResponse
+    {
+        $user = $request->user();
+        $sessions = $historyService->listSessions($user);
+        $activeSessionId = $request->query('session_id')
+            ? (int) $request->query('session_id')
+            : ($sessions->first()?->id);
+
+        $messages = $activeSessionId
+            ? $historyService->getSessionMessages($user, $activeSessionId)
+            : collect([]);
+
+        return response()->json([
+            'status'            => 'success',
+            'active_session_id' => $activeSessionId,
+            'sessions'          => $sessions,
+            'messages'          => $messages,
+            'memories'          => $historyService->listMemories($user),
+        ]);
+    }
+
+    public function createSession(Request $request, \App\Services\AiChatHistoryService $historyService): JsonResponse
+    {
+        $session = $historyService->createNewSession($request->user(), 'web');
+
+        return response()->json([
+            'status'  => 'success',
+            'session' => $session,
+        ]);
+    }
+
+    public function showSession(Request $request, int $session, \App\Services\AiChatHistoryService $historyService): JsonResponse
+    {
+        $user = $request->user();
+        $sessionModel = \App\Models\AiChatSession::where('user_id', $user->id)->findOrFail($session);
+
+        return response()->json([
+            'status'   => 'success',
+            'session'  => $sessionModel,
+            'messages' => $historyService->getSessionMessages($user, $sessionModel->id),
+        ]);
+    }
+
+    public function destroySession(Request $request, int $session, \App\Services\AiChatHistoryService $historyService): JsonResponse
+    {
+        $historyService->deleteSession($request->user(), $session);
+
+        return response()->json(['status' => 'success']);
+    }
+
+    public function storeMemory(Request $request, \App\Services\AiChatHistoryService $historyService): JsonResponse
+    {
+        $validated = $request->validate([
+            'fact'       => 'required|string|max:500',
+            'session_id' => 'nullable|integer',
+        ]);
+
+        $memory = $historyService->addMemory(
+            $request->user(),
+            $validated['fact'],
+            $validated['session_id'] ?? null
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'memory' => $memory,
+        ]);
+    }
+
+    public function destroyMemory(Request $request, int $memory, \App\Services\AiChatHistoryService $historyService): JsonResponse
+    {
+        $historyService->deleteMemory($request->user(), $memory);
+
+        return response()->json(['status' => 'success']);
     }
 }

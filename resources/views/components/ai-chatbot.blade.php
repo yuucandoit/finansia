@@ -19,10 +19,12 @@
     #ai-chatbot-window[data-expanded="true"] #ai-chat-messages > *,
     #ai-chatbot-window[data-expanded="true"] #ai-chatbot-form,
     #ai-chatbot-window[data-expanded="true"] #ai-quick-mode-bar {
-        max-width: 52rem;
+        max-width: 100%;
         width: 100%;
-        margin-left: auto;
-        margin-right: auto;
+    }
+    #ai-chatbot-window[data-expanded="true"] .ai-bot-bubble,
+    #ai-chatbot-window[data-expanded="true"] .ai-stream-body {
+        max-width: 90%;
     }
 </style>
 
@@ -64,6 +66,16 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
                     </svg>
                     <span class="hidden sm:inline text-[11px]">Ngobrol</span>
+                </button>
+                <button type="button" 
+                        onclick="toggleAiHistoryDrawer()" 
+                        id="ai-history-btn"
+                        class="inline-flex items-center gap-1 text-slate-300 hover:text-white px-2 py-1.5 rounded-lg hover:bg-white/10 transition-colors text-xs font-semibold"
+                        title="Riwayat Chat & Memori Konteks">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span class="hidden sm:inline text-[11px]">Riwayat</span>
                 </button>
                 <button type="button" 
                         onclick="toggleAiExpand()" 
@@ -116,6 +128,41 @@
                 🗓️ Buat Rencana AI
             </button>
         </div>
+
+        <!-- Body Wrapper (Sidebar + Main Chat Area in Full-Screen) -->
+        <div id="ai-chatbot-body" class="flex-1 flex flex-col min-h-0 overflow-hidden">
+
+        <!-- History & Memory Drawer / Full-Screen Left Sidebar -->
+        <div id="ai-history-drawer" class="hidden bg-slate-100/95 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 px-3.5 py-3 max-h-64 overflow-y-auto shrink-0">
+            <div id="ai-history-grid" class="max-w-3xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">💬 Riwayat Percakapan</span>
+                        <button type="button" onclick="resetAiChat()" class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline">+ Baru</button>
+                    </div>
+                    <div id="ai-sessions-list" class="space-y-1 max-h-40 overflow-y-auto pr-1 text-xs">
+                        <p class="text-slate-400 italic text-[11px]">Memuat riwayat...</p>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">📌 Memori Konteks AI</span>
+                    </div>
+                    <div class="flex gap-1.5 mb-2">
+                        <input id="ai-memory-input" type="text" placeholder="Contoh: Sulfah = beli emas 5 gram"
+                               class="flex-1 px-2.5 py-1 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100">
+                        <button type="button" onclick="addCustomMemoryFromInput()"
+                                class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold">Simpan</button>
+                    </div>
+                    <div id="ai-memories-list" class="space-y-1 max-h-28 overflow-y-auto pr-1 text-xs">
+                        <p class="text-slate-400 italic text-[11px]">Belum ada catatan memori.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Chat Column -->
+        <div id="ai-chat-main" class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
 
         <!-- Chat Messages Container -->
         <div id="ai-chat-messages" class="p-4 space-y-3.5 bg-slate-50/80 dark:bg-slate-950/70 flex-1 max-h-[54vh] sm:max-h-[470px] min-h-[300px] overflow-y-auto scroll-smooth">
@@ -263,12 +310,24 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5" />
                     </svg>
                 </button>
+                <button type="button"
+                        id="ai-chatbot-cancel-btn"
+                        onclick="cancelAiChatRequest()"
+                        class="hidden w-8 h-8 text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition-all flex items-center justify-center flex-shrink-0 shadow-xs active:scale-95"
+                        title="Batalkan proses AI">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3.5 h-3.5">
+                        <rect x="6" y="6" width="12" height="12" rx="2" />
+                    </svg>
+                </button>
             </form>
             <div class="flex items-center justify-between px-2 mt-1.5 text-[10px] text-slate-400 select-none">
                 <span><kbd class="px-1 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-[9px] font-sans text-slate-500">Enter</kbd> kirim</span>
                 <span><kbd class="px-1 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-[9px] font-sans text-slate-500">Shift</kbd>+<kbd class="px-1 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-[9px] font-sans text-slate-500">Enter</kbd> baris baru</span>
             </div>
         </div>
+
+        </div><!-- End #ai-chat-main -->
+        </div><!-- End #ai-chatbot-body -->
 
     </div>
 
@@ -291,10 +350,194 @@
 <script>
     window.aiPendingTransactions = window.aiPendingTransactions || {};
     window.aiPendingBudgets = window.aiPendingBudgets || {};
+    window.aiCurrentSessionId = window.aiCurrentSessionId || null;
+    window.aiHistoryLoaded = window.aiHistoryLoaded || false;
+    window.aiChatAbortController = null;
+
+    function setAiProcessingState(isProcessing) {
+        const input = document.getElementById('ai-chatbot-input');
+        const sendBtn = document.getElementById('ai-chatbot-send-btn');
+        const cancelBtn = document.getElementById('ai-chatbot-cancel-btn');
+        if (input) input.disabled = isProcessing;
+        if (sendBtn) {
+            sendBtn.disabled = isProcessing;
+            sendBtn.classList.toggle('hidden', isProcessing);
+        }
+        if (cancelBtn) {
+            cancelBtn.classList.toggle('hidden', !isProcessing);
+        }
+        if (!isProcessing && input) {
+            input.focus();
+        }
+    }
+
+    function cancelAiChatRequest() {
+        if (window.aiChatAbortController) {
+            window.aiChatAbortController.abort();
+            window.aiChatAbortController = null;
+        }
+    }
 
     document.addEventListener('DOMContentLoaded', function() {
         initChatInputEvents();
     });
+
+    function toggleAiHistoryDrawer() {
+        const drawer = document.getElementById('ai-history-drawer');
+        if (!drawer) return;
+        drawer.classList.toggle('hidden');
+        if (!window.aiHistoryLoaded) {
+            loadAiChatSessions();
+        }
+    }
+
+    async function loadAiChatSessions(sessionId = null) {
+        try {
+            const url = sessionId ? `/ai-chat/sessions?session_id=${sessionId}` : '/ai-chat/sessions';
+            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            if (!res.ok) return;
+            const data = await res.json();
+            window.aiHistoryLoaded = true;
+            window.aiCurrentSessionId = data.active_session_id || null;
+
+            renderSessionsList(data.sessions || []);
+            renderMemoriesList(data.memories || []);
+
+            if (Array.isArray(data.messages) && data.messages.length > 0) {
+                renderRestoredMessages(data.messages);
+            }
+        } catch (e) {
+            // Silent fallback if offline
+        }
+    }
+
+    function renderRestoredMessages(messages) {
+        const container = document.getElementById('ai-chat-messages');
+        if (!container) return;
+
+        document.getElementById('ai-quick-suggestions')?.classList.add('hidden');
+        // Hapus pesan lama kecuali greeting pertama
+        const children = Array.from(container.children);
+        children.forEach((el, idx) => {
+            if (idx > 1) el.remove();
+        });
+
+        window.aiChatHistory = [];
+        messages.forEach(msg => {
+            window.aiChatHistory.push({ role: msg.role, content: msg.content });
+            if (msg.role === 'user') {
+                appendUserBubble(msg.content, container);
+            } else {
+                renderBotTextReply(msg.content, container);
+            }
+        });
+        container.scrollTop = container.scrollHeight;
+    }
+
+    function appendUserBubble(userText, container) {
+        const userBubble = document.createElement('div');
+        userBubble.className = 'flex justify-end items-end gap-1.5 animate-fade-in group';
+        const formattedUserText = escapeHtml(userText).replace(/\n/g, '<br>');
+        userBubble.innerHTML = `
+            <button type="button" onclick="saveFactToMemory(${JSON.stringify(userText).replace(/"/g, '&quot;')})"
+                    class="opacity-0 group-hover:opacity-100 text-[10px] px-2 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-indigo-100 hover:text-indigo-700 transition mb-1 shrink-0"
+                    title="Simpan kalimat ini ke Memori Konteks AI">
+                📌 Ingat
+            </button>
+            <div class="bg-[#234066] text-white text-sm font-medium px-4 py-2.5 rounded-2xl rounded-tr-xs max-w-[85%] shadow-xs leading-relaxed whitespace-pre-line break-words">
+                ${formattedUserText}
+            </div>
+        `;
+        container.appendChild(userBubble);
+    }
+
+    function renderSessionsList(sessions) {
+        const listEl = document.getElementById('ai-sessions-list');
+        if (!listEl) return;
+        if (!sessions.length) {
+            listEl.innerHTML = '<p class="text-slate-400 italic text-[11px]">Belum ada riwayat sesi.</p>';
+            return;
+        }
+        listEl.innerHTML = sessions.map(s => {
+            const active = Number(s.id) === Number(window.aiCurrentSessionId);
+            return `
+                <div class="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg cursor-pointer transition ${active ? 'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-200 font-bold' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700'}">
+                    <button type="button" onclick="switchAiSession(${s.id})" class="flex-1 text-left truncate">
+                        ${s.channel === 'telegram' ? '✈️ ' : '💬 '}${escapeHtml(s.title || 'Percakapan')}
+                    </button>
+                    <button type="button" onclick="deleteAiSession(${s.id})" class="text-slate-400 hover:text-rose-500 px-1" title="Hapus sesi">✕</button>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function renderMemoriesList(memories) {
+        const listEl = document.getElementById('ai-memories-list');
+        if (!listEl) return;
+        if (!memories.length) {
+            listEl.innerHTML = '<p class="text-slate-400 italic text-[11px]">Belum ada catatan memori.</p>';
+            return;
+        }
+        listEl.innerHTML = memories.map(m => `
+            <div class="flex items-start justify-between gap-1.5 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200/70 dark:border-slate-700">
+                <span class="flex-1 leading-snug">${escapeHtml(m.fact)}</span>
+                <button type="button" onclick="deleteAiMemory(${m.id})" class="text-slate-400 hover:text-rose-500 shrink-0" title="Hapus memori">✕</button>
+            </div>
+        `).join('');
+    }
+
+    async function switchAiSession(sessionId) {
+        await loadAiChatSessions(sessionId);
+    }
+
+    async function deleteAiSession(sessionId) {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        await fetch(`/ai-chat/sessions/${sessionId}`, {
+            method: 'DELETE',
+            headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+        });
+        if (Number(window.aiCurrentSessionId) === Number(sessionId)) {
+            window.aiCurrentSessionId = null;
+            window.aiChatHistory = [];
+        }
+        await loadAiChatSessions();
+    }
+
+    async function saveFactToMemory(fact) {
+        const clean = (fact || '').trim();
+        if (!clean) return;
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const res = await fetch('/ai-chat/memories', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': csrfToken,
+            },
+            body: JSON.stringify({ fact: clean, session_id: window.aiCurrentSessionId }),
+        });
+        if (res.ok) {
+            await loadAiChatSessions(window.aiCurrentSessionId);
+            document.getElementById('ai-history-drawer')?.classList.remove('hidden');
+        }
+    }
+
+    function addCustomMemoryFromInput() {
+        const input = document.getElementById('ai-memory-input');
+        if (!input || !input.value.trim()) return;
+        const val = input.value.trim();
+        input.value = '';
+        saveFactToMemory(val);
+    }
+
+    async function deleteAiMemory(memoryId) {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        await fetch(`/ai-chat/memories/${memoryId}`, {
+            method: 'DELETE',
+            headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+        });
+        await loadAiChatSessions(window.aiCurrentSessionId);
+    }
 
     function initChatInputEvents() {
         const input = document.getElementById('ai-chatbot-input');
@@ -318,6 +561,11 @@
     function toggleAiExpand() {
         const container = document.getElementById('ai-chatbot-container');
         const win = document.getElementById('ai-chatbot-window');
+        const body = document.getElementById('ai-chatbot-body');
+        const drawer = document.getElementById('ai-history-drawer');
+        const drawerGrid = document.getElementById('ai-history-grid');
+        const sessionsList = document.getElementById('ai-sessions-list');
+        const memoriesList = document.getElementById('ai-memories-list');
         const msgBox = document.getElementById('ai-chat-messages');
         const expandBtn = document.getElementById('ai-expand-btn');
         if (!win || !container) return;
@@ -326,6 +574,13 @@
         if (isExpanded) {
             container.className = 'fixed bottom-4 sm:bottom-6 right-3 sm:right-6 z-50 flex flex-col items-end font-sans max-w-[calc(100vw-24px)]';
             win.className = 'w-[calc(100vw-24px)] sm:w-[440px] max-w-[92vw] max-h-[85vh] sm:max-h-[680px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700/80 overflow-hidden flex flex-col transition-all duration-300 transform origin-bottom-right';
+            if (body) body.className = 'flex-1 flex flex-col min-h-0 overflow-hidden';
+            if (drawer) {
+                drawer.className = 'hidden bg-slate-100/95 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 px-3.5 py-3 max-h-64 overflow-y-auto shrink-0';
+            }
+            if (drawerGrid) drawerGrid.className = 'max-w-3xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-3';
+            if (sessionsList) sessionsList.className = 'space-y-1 max-h-40 overflow-y-auto pr-1 text-xs';
+            if (memoriesList) memoriesList.className = 'space-y-1 max-h-28 overflow-y-auto pr-1 text-xs';
             if (msgBox) {
                 msgBox.className = 'p-3.5 sm:p-4 space-y-3 sm:space-y-3.5 bg-slate-50/70 dark:bg-slate-950/60 flex-1 max-h-[54vh] sm:max-h-[470px] min-h-[300px] overflow-y-auto scroll-smooth';
             }
@@ -334,11 +589,21 @@
         } else {
             container.className = 'fixed inset-0 z-[70] flex flex-col font-sans w-screen h-screen max-w-none';
             win.className = 'w-full h-full max-w-none max-h-none bg-white dark:bg-slate-900 rounded-none shadow-2xl border-0 overflow-hidden flex flex-col transition-all duration-200';
+            if (body) body.className = 'flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden';
+            if (drawer) {
+                drawer.className = 'w-full md:w-72 lg:w-80 md:h-full max-h-64 md:max-h-none bg-slate-100/95 dark:bg-slate-900 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 p-4 overflow-y-auto shrink-0';
+            }
+            if (drawerGrid) drawerGrid.className = 'flex flex-col gap-5';
+            if (sessionsList) sessionsList.className = 'space-y-1.5 max-h-[40vh] overflow-y-auto pr-1 text-xs';
+            if (memoriesList) memoriesList.className = 'space-y-1.5 max-h-[30vh] overflow-y-auto pr-1 text-xs';
             if (msgBox) {
                 msgBox.className = 'p-4 sm:p-6 space-y-4 bg-slate-50/70 dark:bg-slate-950/60 flex-1 overflow-y-auto scroll-smooth w-full';
             }
             if (expandBtn) expandBtn.title = 'Perkecil Panel (Esc)';
             win.dataset.expanded = 'true';
+            if (!window.aiHistoryLoaded) {
+                loadAiChatSessions();
+            }
         }
     }
 
@@ -360,6 +625,9 @@
         if (chatWindow.classList.contains('hidden')) {
             chatWindow.classList.remove('hidden');
             triggerBtn.classList.add('hidden');
+            if (!window.aiHistoryLoaded) {
+                loadAiChatSessions();
+            }
             const input = document.getElementById('ai-chatbot-input');
             if (input) {
                 input.focus();
@@ -382,18 +650,32 @@
         }
     }
 
-    function resetAiChat() {
-        if (!confirm('Bersihkan percakapan ini dan mulai dari awal?')) return;
+    async function resetAiChat() {
         const container = document.getElementById('ai-chat-messages');
         if (!container) return;
+
+        window.aiChatHistory = [];
+        try {
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const res = await fetch('/ai-chat/sessions', {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+            });
+            if (res.ok) {
+                const data = await res.json();
+                window.aiCurrentSessionId = data.session?.id || null;
+                loadAiChatSessions(window.aiCurrentSessionId);
+            }
+        } catch (_) {
+            window.aiCurrentSessionId = null;
+        }
 
         container.innerHTML = `
             <!-- Greeting Message -->
             <div class="flex justify-start gap-2.5 items-start">
-                <div class="w-7 h-7 rounded-xl bg-gradient-to-tr from-[#1b3252] to-[#2e5283] text-white flex items-center justify-center flex-shrink-0 text-xs shadow-xs mt-0.5">
-                    <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor">
-                        <circle cx="12" cy="4" r="1.5" />
-                        <rect x="5" y="7" width="14" height="11" rx="4" />
+                <div class="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center flex-shrink-0 shadow-xs mt-0.5">
+                    <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
                     </svg>
                 </div>
                 <div class="bg-white text-gray-800 text-sm px-4 py-3 rounded-2xl rounded-tl-xs max-w-[88%] leading-relaxed border border-gray-200/70 shadow-xs space-y-1">
@@ -474,8 +756,7 @@
         messageContainer.appendChild(userBubble);
         input.value = '';
         input.style.height = 'auto';
-        input.disabled = true;
-        sendBtn.disabled = true;
+        setAiProcessingState(true);
         messageContainer.scrollTop = messageContainer.scrollHeight;
 
         const loadingId = 'ai-loading-' + Date.now();
@@ -483,10 +764,13 @@
         loadingEl.id = loadingId;
         loadingEl.className = 'flex items-center gap-2 text-xs text-gray-400 p-2 italic';
         loadingEl.innerHTML = `
-            <span class="inline-block w-2 h-2 rounded-full bg-[#234066] animate-bounce"></span>
-            <span class="inline-block w-2 h-2 rounded-full bg-[#234066] animate-bounce [animation-delay:0.2s]"></span>
-            <span class="inline-block w-2 h-2 rounded-full bg-[#234066] animate-bounce [animation-delay:0.4s]"></span>
+            <span class="inline-block w-2 h-2 rounded-full bg-indigo-500 animate-bounce"></span>
+            <span class="inline-block w-2 h-2 rounded-full bg-indigo-500 animate-bounce [animation-delay:0.2s]"></span>
+            <span class="inline-block w-2 h-2 rounded-full bg-indigo-500 animate-bounce [animation-delay:0.4s]"></span>
             <span class="ai-loading-status">Asisten AI sedang memproses...</span>
+            <button type="button" onclick="cancelAiChatRequest()" class="ml-auto not-italic px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 text-[11px] font-semibold transition">
+                Batalkan
+            </button>
         `;
         messageContainer.appendChild(loadingEl);
         messageContainer.scrollTop = messageContainer.scrollHeight;
@@ -501,10 +785,9 @@
                 streamBubbleEl = document.createElement('div');
                 streamBubbleEl.className = 'flex justify-start gap-2.5 items-start animate-fade-in';
                 streamBubbleEl.innerHTML = `
-                    <div class="w-7 h-7 rounded-xl bg-gradient-to-tr from-[#1b3252] to-[#2e5283] text-white flex items-center justify-center flex-shrink-0 text-xs shadow-xs mt-0.5">
-                        <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor">
-                            <circle cx="12" cy="4" r="1.5" />
-                            <rect x="5" y="7" width="14" height="11" rx="4" />
+                    <div class="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center flex-shrink-0 shadow-xs mt-0.5">
+                        <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
                         </svg>
                     </div>
                     <div class="ai-stream-body bg-white dark:bg-slate-800 text-gray-800 dark:text-slate-100 text-sm px-4 py-3 rounded-2xl rounded-tl-xs max-w-[88%] border border-gray-200/70 dark:border-slate-700 shadow-xs leading-relaxed break-words space-y-1.5"></div>
@@ -519,8 +802,11 @@
             window.aiChatHistory = window.aiChatHistory || [];
             const historyPayload = window.aiChatHistory.slice(-10);
 
+            window.aiChatAbortController = new AbortController();
+
             const response = await fetch('/ai-chat/stream', {
                 method: 'POST',
+                signal: window.aiChatAbortController.signal,
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'text/event-stream, application/json',
@@ -528,6 +814,7 @@
                 },
                 body: JSON.stringify({
                     message: userText,
+                    session_id: window.aiCurrentSessionId,
                     history: historyPayload
                 })
             });
@@ -598,6 +885,9 @@
                 document.getElementById(loadingId)?.remove();
 
                 if (finalPayload) {
+                    if (finalPayload.session_id) {
+                        window.aiCurrentSessionId = finalPayload.session_id;
+                    }
                     const finalReply = finalPayload.reply || streamedText || 'Pesan Anda telah diterima.';
                     window.aiChatHistory.push({ role: 'user', content: userText });
                     window.aiChatHistory.push({ role: 'assistant', content: finalReply });
@@ -623,14 +913,23 @@
                 }
             }
 
-            input.disabled = false;
-            sendBtn.disabled = false;
-            input.focus();
+            window.aiChatAbortController = null;
+            setAiProcessingState(false);
         } catch (err) {
+            window.aiChatAbortController = null;
             document.getElementById(loadingId)?.remove();
-            input.disabled = false;
-            sendBtn.disabled = false;
-            renderBotTextReply('Koneksi terputus. Silakan periksa jaringan Anda.', messageContainer);
+            setAiProcessingState(false);
+
+            if (err && err.name === 'AbortError') {
+                if (streamBubbleEl && streamContentEl && streamedText.trim() !== '') {
+                    streamContentEl.innerHTML = formatChatText(streamedText + '\n\n_⛔ Permintaan dibatalkan._');
+                } else {
+                    streamBubbleEl?.remove();
+                    renderBotTextReply('⛔ Permintaan dibatalkan.', messageContainer);
+                }
+            } else {
+                renderBotTextReply('Koneksi terputus. Silakan periksa jaringan Anda.', messageContainer);
+            }
         }
 
         messageContainer.scrollTop = messageContainer.scrollHeight;
@@ -1356,10 +1655,9 @@
         const formattedContent = formatChatText(text);
 
         replyEl.innerHTML = `
-            <div class="w-7 h-7 rounded-xl bg-gradient-to-tr from-[#1b3252] to-[#2e5283] text-white flex items-center justify-center flex-shrink-0 text-xs shadow-xs mt-0.5">
-                <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor">
-                    <circle cx="12" cy="4" r="1.5" />
-                    <rect x="5" y="7" width="14" height="11" rx="4" />
+            <div class="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center flex-shrink-0 shadow-xs mt-0.5">
+                <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
                 </svg>
             </div>
             <div class="ai-bot-bubble bg-white dark:bg-slate-800/95 text-gray-800 dark:text-slate-100 text-sm px-4 py-3 rounded-2xl rounded-tl-xs max-w-[85%] border border-gray-200/70 dark:border-slate-700 shadow-xs leading-relaxed break-words space-y-1.5">

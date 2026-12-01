@@ -155,6 +155,12 @@ class FinancialContextService
             'rencana_masa_depan'       => $this->getFuturePlansSnapshot($user),
             'hutang_piutang'           => $this->getDebtsSnapshot($user),
             'transaksi_rutin_aktif'    => $this->getRecurringSnapshot($user),
+            'catatan_konteks_user'     => \App\Models\AiUserMemory::where('user_id', $user->id)
+                ->orderByDesc('id')
+                ->limit(20)
+                ->pluck('fact')
+                ->values()
+                ->toArray(),
         ];
     }
 
