@@ -22,6 +22,12 @@ use App\Http\Controllers\Api\UserApprovalController;
 |
 */
 
+Route::post('/telegram/webhook', [\App\Http\Controllers\TelegramController::class, 'webhook'])
+    ->name('api.telegram.webhook');
+
+Route::post('/billing/webhook', [\App\Http\Controllers\BillingController::class, 'webhook'])
+    ->name('api.billing.webhook');
+
 Route::prefix('v1')->group(function () {
 
     // =========================================================================
@@ -92,6 +98,7 @@ Route::prefix('v1')->group(function () {
         // --- Asisten Finansial AI ---
         Route::prefix('ai')->group(function () {
             Route::post('/parse', [AiChatController::class, 'parse']);
+            Route::post('/parse-image',[AiChatController::class, 'parseImage']);
             Route::post('/save', [AiChatController::class, 'save']);
             Route::post('/save-budget', [AiChatController::class, 'saveBudget']);
         });

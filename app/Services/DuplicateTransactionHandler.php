@@ -24,16 +24,66 @@ class DuplicateTransactionHandler
     }
 
     /**
+     * Ekstrak kode referensi unik bank dari deskripsi (QRIS, ID#, REF, BI-FAST, dll).
+     */
+    public function extractReferenceIds(string $description): array
+    {
+        $refs = [];
+        $patterns = [
+            '/\bQRIS[A-Z]*\d{6,}(?:#\d+)?/i',
+            '/\bID#\s*([A-Z0-9-]{6,})/i',
+            '/\bREF(?:ERENSI)?[:#\s-]*([A-Z0-9-]{6,})/i',
+            '/\b(?:TRX|TXN|INV|VA)[-_#:\s]*([A-Z0-9]{6,})/i',
+            '/#(\d{8,})/',
+        ];
+
+        foreach ($patterns as $pattern) {
+            if (preg_match_all($pattern, $description, $matches)) {
+                foreach ($matches[0] as $idx => $fullMatch) {
+                    $token = !empty($matches[1][$idx]) ? $matches[1][$idx] : $fullMatch;
+                    $normalized = strtoupper(preg_replace('/\s+/', '', $token));
+                    if (strlen($normalized) >= 6) {
+                        $refs[] = $normalized;
+                    }
+                }
+            }
+        }
+
+        return array_values(array_unique($refs));
+    }
+
+    /**
      * Memeriksa apakah dua deskripsi transaksi dianggap cocok (identik atau sangat serupa).
      */
     public function isDescriptionMatching(string $desc1, string $desc2): bool
     {
+        $refs1 = $this->extractReferenceIds($desc1);
+        $refs2 = $this->extractReferenceIds($desc2);
+
+        if (!empty($refs1) && !empty($refs2)) {
+            $shared = array_intersect($refs1, $refs2);
+            return !empty($shared);
+        }
+
         $norm1 = $this->normalizeDescription($desc1);
         $norm2 = $this->normalizeDescription($desc2);
 
         if ($norm1 === '' || $norm2 === '') {
             return false;
         }
+
+        // Jika keduanya memiliki pembeda urutan (#1 vs #2) yang berbeda, pastikan tidak dianggap sama
+        if (
+            preg_match('/\(#(\d+)\)\s*$/', $norm1, $m1) &&
+            preg_match('/\(#(\d+)\)\s*$/', $norm2, $m2) &&
+            $m1[1] !== $m2[1]
+        ) {
+            return false;
+        }
+
+        // Hapus suffix (#N) jika hanya salah satu yang memilikinya (misal 'qris (#1)' vs 'pembayaran qris kopi')
+        $norm1 = trim(preg_replace('/\s*\(#\d+\)\s*$/', '', $norm1));
+        $norm2 = trim(preg_replace('/\s*\(#\d+\)\s*$/', '', $norm2));
 
         // 1. Cocok persis setelah normalisasi
         if ($norm1 === $norm2) {
@@ -43,9 +93,15 @@ class DuplicateTransactionHandler
         $len1 = mb_strlen($norm1);
         $len2 = mb_strlen($norm2);
 
-        // 2. Salah satu string memuat string lainnya (jika panjang cukup signifikan)
-        if ($len1 >= 5 && $len2 >= 5) {
-            if (str_contains($norm1, $norm2) || str_contains($norm2, $norm1)) {
+        // 2. Salah satu string memuat string lainnya
+        // Untuk kata pendek (>= 4 karakter, misal "qris"), wajib cocok pada batas kata (\b) agar akurat.
+        if ($len1 >= 4 && $len2 >= 4) {
+            if ($len1 >= 5 && $len2 >= 5 && (str_contains($norm1, $norm2) || str_contains($norm2, $norm1))) {
+                return true;
+            }
+            $shorter = $len1 <= $len2 ? $norm1 : $norm2;
+            $longer = $len1 <= $len2 ? $norm2 : $norm1;
+            if (preg_match('/\b' . preg_quote($shorter, '/') . '\b/u', $longer)) {
                 return true;
             }
         }
@@ -84,7 +140,8 @@ class DuplicateTransactionHandler
         int $savingsId,
         string $description,
         float $amount,
-        ?string $transactionDate = null
+        ?string $transactionDate = null,
+        ?string $type = null
     ): ?Transaction {
         $amountRounded = round($amount, 2);
 
@@ -93,11 +150,23 @@ class DuplicateTransactionHandler
             ->where('savings_id', $savingsId)
             ->where('amount', $amountRounded);
 
+        if ($type !== null && $type !== '') {
+            $query->where('type', $type);
+        }
+
+        $targetDate = $transactionDate ? Carbon::parse($transactionDate)->startOfDay() : null;
+        if ($targetDate) {
+            $query->whereBetween('transaction_date', [
+                $targetDate->copy()->subDays(2)->toDateString(),
+                $targetDate->copy()->addDays(2)->toDateString(),
+            ]);
+        }
+
         $candidates = $query->get();
 
         // Cari prioritas kecocokan tanggal yang sama terlebih dahulu
         $similarCandidate = null;
-        $targetDateStr = $transactionDate ? Carbon::parse($transactionDate)->format('Y-m-d') : null;
+        $targetDateStr = $targetDate ? $targetDate->format('Y-m-d') : null;
 
         foreach ($candidates as $candidate) {
             if ($this->isDescriptionMatching($description, $candidate->description)) {
@@ -179,32 +248,48 @@ class DuplicateTransactionHandler
             $amount = (float) ($item['amount'] ?? 0);
             $amtKey = (string) round($amount, 2);
             $description = trim($item['description'] ?? '');
-            $incomingDateStr = !empty($item['transaction_date'])
-                ? Carbon::parse($item['transaction_date'])->format('Y-m-d')
+            $incomingType = $item['type'] ?? null;
+            $incomingDate = !empty($item['transaction_date'])
+                ? Carbon::parse($item['transaction_date'])->startOfDay()
                 : null;
+            $incomingDateStr = $incomingDate ? $incomingDate->format('Y-m-d') : null;
 
             $matchedTx = null;
             $candidates = $groupedCandidates[$amtKey] ?? [];
 
-            // 1. Coba cari kecocokan dengan transaksi tanggal yang sama di database
+            // 1. Coba cari kecocokan dengan transaksi tipe & tanggal yang sama persis di database
             foreach ($candidates as $cand) {
                 if (in_array($cand->id, $claimedTxIds, true)) {
                     continue;
                 }
+                if ($incomingType && $cand->type !== $incomingType) {
+                    continue;
+                }
 
                 if ($this->isDescriptionMatching($description, $cand->description)) {
-                    $candDate = $cand->transaction_date ? Carbon::parse($cand->transaction_date)->format('Y-m-d') : null;
-                    if ($incomingDateStr && $candDate === $incomingDateStr) {
+                    $candDateStr = $cand->transaction_date ? Carbon::parse($cand->transaction_date)->format('Y-m-d') : null;
+                    if ($incomingDateStr && $candDateStr === $incomingDateStr) {
                         $matchedTx = $cand;
                         break;
                     }
                 }
             }
 
-            // 2. Jika tidak ada yang tanggalnya sama persis, cari kecocokan nama dan jumlah pada tanggal berbeda
-            if (!$matchedTx) {
+            // 2. Jika tidak ada tanggal sama persis, cari kandidat dalam rentang ±2 hari (settlement date)
+            if (!$matchedTx && $incomingDate) {
                 foreach ($candidates as $cand) {
                     if (in_array($cand->id, $claimedTxIds, true)) {
+                        continue;
+                    }
+                    if ($incomingType && $cand->type !== $incomingType) {
+                        continue;
+                    }
+                    if (!$cand->transaction_date) {
+                        continue;
+                    }
+
+                    $candDate = Carbon::parse($cand->transaction_date)->startOfDay();
+                    if (abs($incomingDate->diffInDays($candDate, false)) > 2) {
                         continue;
                     }
 
@@ -215,8 +300,30 @@ class DuplicateTransactionHandler
                 }
             }
 
+            // 2b. Jika deskripsi PDF hanya label kanal generik (misal "QRIS", "Transfer", "Debit"),
+            // cocokkan dengan transaksi unclaimed di tanggal, tipe, dan nominal yang persis sama.
+            $normIncoming = trim(preg_replace('/\s*\(#\d+\)\s*$/', '', $this->normalizeDescription($description)));
+            $genericLabels = ['qris', 'qr', 'transfer', 'debit', 'edc', 'va', 'virtual account', 'bi-fast', 'bifast'];
+            $isGenericChannel = in_array($normIncoming, $genericLabels, true);
+
+            if (!$matchedTx && $isGenericChannel && $incomingDateStr) {
+                foreach ($candidates as $cand) {
+                    if (in_array($cand->id, $claimedTxIds, true)) {
+                        continue;
+                    }
+                    if ($incomingType && $cand->type !== $incomingType) {
+                        continue;
+                    }
+                    $candDateStr = $cand->transaction_date ? Carbon::parse($cand->transaction_date)->format('Y-m-d') : null;
+                    if ($candDateStr === $incomingDateStr) {
+                        $matchedTx = $cand;
+                        break;
+                    }
+                }
+            }
+
             // 3. Cek juga apakah duplikat dengan baris sebelumnya di dalam file impor yang sama
-            $batchKey = $this->normalizeDescription($description) . '|' . $amtKey . '|' . ($incomingDateStr ?? '');
+            $batchKey = ($incomingType ?? '') . '|' . $this->normalizeDescription($description) . '|' . $amtKey . '|' . ($incomingDateStr ?? '');
             $isDuplicateInBatch = isset($seenInBatch[$batchKey]);
 
             if ($matchedTx) {
@@ -230,13 +337,16 @@ class DuplicateTransactionHandler
                     : null;
 
                 $isExactDate = ($incomingDateStr && $candDateStr === $incomingDateStr);
+                $isExactDesc = $this->isDescriptionMatching($description, $candDateStr ? $matchedTx->description : '');
 
-                $reason = $isExactDate
+                $reason = ($isExactDate && $isExactDesc)
                     ? "Transaksi serupa sudah tercatat di rekening ini pada tanggal yang sama ({$candDateFormatted})"
-                    : "Transaksi serupa sudah tercatat di rekening ini pada {$candDateFormatted} (Rp " . number_format($amount, 0, ',', '.') . ")";
+                    : ($isExactDate
+                        ? "Nominal & tanggal sama dengan \"{$matchedTx->description}\" ({$candDateFormatted})"
+                        : "Kemungkinan duplikat (beda tanggal ±2 hari): tercatat pada {$candDateFormatted} (Rp " . number_format($amount, 0, ',', '.') . ")");
 
                 $item['is_duplicate'] = true;
-                $item['duplicate_type'] = $isExactDate ? 'exact' : 'similar';
+                $item['duplicate_type'] = ($isExactDate && $isExactDesc) ? 'exact' : 'possible';
                 $item['duplicate_reason'] = $reason;
                 $item['matched_transaction'] = [
                     'id'                     => $matchedTx->id,
@@ -246,16 +356,16 @@ class DuplicateTransactionHandler
                     'amount'                 => (float) $matchedTx->amount,
                 ];
 
-                // Otomatis uncheck transaksi yang duplikat
-                $item['is_selected'] = false;
+                // Exact duplicate -> auto-uncheck; possible -> tetap tercentang dengan peringatan
+                $item['is_selected'] = ($isExactDate && $isExactDesc) ? false : ($item['is_selected'] ?? true);
                 $duplicateCount++;
 
             } elseif ($isDuplicateInBatch) {
                 $item['is_duplicate'] = true;
                 $item['duplicate_type'] = 'batch';
-                $item['duplicate_reason'] = 'Baris transaksi kembar terdeteksi di dalam file impor yang sama';
+                $item['duplicate_reason'] = 'Baris transaksi kembar dalam file ini (tetap dicentang jika memang 2 transaksi terpisah)';
                 $item['matched_transaction'] = null;
-                $item['is_selected'] = false;
+                $item['is_selected'] = $item['is_selected'] ?? true;
                 $duplicateCount++;
 
             } else {

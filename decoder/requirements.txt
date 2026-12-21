@@ -1,17 +1,13 @@
-# Brain (Decoder + AI) Dependencies
-# ===================================
+# Finansia Decoder & OCR Dependencies (Minimal Production Set)
+# ============================================================
 
-# Excel Processing
+# Excel E-Statement Decoder (decoder.py)
 pandas>=2.0.0
 openpyxl>=3.1.0
 msoffcrypto-tool>=5.0.0
 
-# AI/LLM
-llama-cpp-python>=0.2.0
-
-# Utilities
-numpy>=1.24.0
-
-# PDF Statement Extractor
+# PDF E-Statement Extractor (pdf_extractor.py)
 pymupdf>=1.24.0
-pymupdf4llm>=0.0.17,<2.0.0
+
+# Image Compression for OCR (compress_image.py)
+pillow>=10.0.0

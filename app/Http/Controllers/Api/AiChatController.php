@@ -9,6 +9,7 @@ use App\Models\Transaction;
 use App\Services\BudgetService;
 use App\Services\FinancialContextService;
 use App\Services\OpenRouterService;
+use App\Services\ImageCompressionService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -207,6 +208,54 @@ class AiChatController extends Controller
             'reply'  => $result['reply'] ?? 'Halo! Ada yang bisa saya bantu catat untuk transaksi atau anggaran keuangan Anda hari ini?',
             'data'   => null,
         ], 'Pesan umum.');
+    }
+
+    /** 
+     * Parse Image OCR
+    */
+
+    public function parseImage(Request $request,OpenRouterService $aiService,ImageCompressionService $imageCompressor): JsonResponse {
+        $request->validate([
+            'image'   => 'required|image|mimes:jpeg,png,jpg,webp|max:5120',
+            'caption' => 'nullable|string|max:255',
+        ]);
+
+        $user = $request->user();
+        $savings = $user->savings()->get();
+        if ($savings->isEmpty()) {
+            return $this->errorResponse('Anda belum memiliki rekening tabungan.', 422);
+        }
+
+        $categories = Category::forUser($user->id)->get();
+        $dataUri = $imageCompressor->toCompressedDataUri($request->file('image'));
+
+        $ocrResult = $aiService->parseImageReceipt(
+            $dataUri,
+            $savings->pluck('name')->toArray(),
+            $categories->pluck('name')->toArray(),
+            (string) $request->input('caption', '')
+        );
+
+        $validCategories = ['mbanking_screenshot', 'receipt', 'payslip'];
+        $detectedCat = $ocrResult['image_category'] ?? 'other';
+        $isValid = !empty($ocrResult['is_valid']) && in_array($detectedCat, $validCategories, true);
+
+        if (!$isValid || empty($ocrResult['items'])) {
+            return $this->successResponse([
+                'intent'               => 'INVALID_IMAGE',
+                'image_category'       => $detectedCat,
+                'image_category_label' => $ocrResult['image_category_label'] ?? 'Bukan Dokumen Keuangan',
+                'reply'                => $ocrResult['reply'] ?? 'Gambar tidak terdeteksi sebagai dokumen keuangan yang valid.',
+            ]);
+        }
+
+        return $this->successResponse([
+            'intent'               => 'RECORD_TRANSACTION',
+            'image_category'       => $detectedCat,
+            'image_category_label' => $ocrResult['image_category_label'] ?? 'Dokumen Keuangan',
+            'reply'                => $ocrResult['reply'] ?? 'Berhasil mengekstrak transaksi dari gambar.',
+            'items'                => $ocrResult['items'],
+        ], 'OCR gambar berhasil diproses.');
     }
 
     /**

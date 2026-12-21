@@ -24,6 +24,16 @@ class User extends Authenticatable
         'password',
         'role',
         'status',
+        'telegram_chat_id',
+        'telegram_link_code',
+        'telegram_notifications_enabled',
+        'plan_tier',
+        'plan_expires_at',
+        'payday_day',
+        'payday_weekend_adjust',
+        'ai_base_url',
+        'ai_api_key',
+        'ai_model',
     ];
 
     /**
@@ -34,6 +44,7 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'ai_api_key',
     ];
 
     /**
@@ -46,6 +57,11 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'telegram_notifications_enabled' => 'boolean',
+            'plan_expires_at' => 'datetime',
+            'payday_day' => 'integer',
+            'payday_weekend_adjust' => 'boolean',
+            'ai_api_key' => 'encrypted',
         ];
     }
 
@@ -121,5 +137,68 @@ class User extends Authenticatable
                 'current_balance' => 0,
             ]
         );
+    }
+
+    public function subscriptions()
+    {
+        return $this->hasMany(Subscription::class);
+    }
+
+    public function aiUsageLogs()
+    {
+        return $this->hasMany(AiUsageLog::class);
+    }
+
+    public function isPro(): bool
+    {
+        if (in_array($this->role, ['admin', 'master_mind'], true)) {
+            return true;
+        }
+
+        if ($this->plan_tier !== 'pro') {
+            return false;
+        }
+
+        return $this->plan_expires_at === null || $this->plan_expires_at->isFuture();
+    }
+
+    public function monthlyAiUsageCount(): int
+    {
+        return (int) $this->aiUsageLogs()
+            ->where('created_at', '>=', now()->startOfMonth())
+            ->count();
+    }
+
+    public function remainingAiQuota(): ?int
+    {
+        if ($this->isPro()) {
+            return null;
+        }
+
+        $limit = (int) config('saas.plans.free.monthly_ai_limit', 30);
+
+        return max(0, $limit - $this->monthlyAiUsageCount());
+    }
+
+    public function hasCustomAiConfig(): bool
+    {
+        return !empty($this->ai_base_url) && !empty($this->ai_api_key);
+    }
+
+    public function canUseAi(): bool
+    {
+        if ($this->hasCustomAiConfig()) {
+            return true;
+        }
+
+        if (!config('saas.enforcement_enabled', false)) {
+            return true;
+        }
+
+        if ($this->isPro()) {
+            return true;
+        }
+
+        return ($this->remainingAiQuota() ?? 0) > 0;
     }
 }
